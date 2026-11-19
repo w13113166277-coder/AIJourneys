@@ -1,0 +1,77 @@
+name: aitravel-app
+
+# AI旅行 全栈容器（统一在 aitravel-app 项目内管理）
+# 服务：db(postgres) → rest(postgrest) → gateway(nginx 剥 /rest/v1 前缀) → web(Next.js)
+# 持久化：postgres 数据存命名卷 pgdata；nginx 配置挂载 deploy/local/nginx.conf
+# 网络：compose 自动管理 aitravel 网络（容器名互访：aitravel-db / aitravel-rest / aitravel-gateway）
+
+services:
+  db:
+    container_name: aitravel-db
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: aitravel
+      POSTGRES_USER: aitravel
+      POSTGRES_PASSWORD: "<POSTGRES_PASSWORD>"
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aitravel -d aitravel"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+    networks:
+      - aitravel
+
+  rest:
+    container_name: aitravel-rest
+    image: postgrest/postgrest
+    restart: unless-stopped
+    environment:
+      PGRST_DB_URI: postgres://aitravel:<POSTGRES_PASSWORD>@aitravel-db:5432/aitravel
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: <PGRST_JWT_SECRET>
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - aitravel
+
+  gateway:
+    container_name: aitravel-gateway
+    image: nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./deploy/local/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - rest
+    networks:
+      - aitravel
+
+  web:
+    build: .
+    container_name: aitravel-web
+    restart: always
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    environment:
+      COZE_SUPABASE_URL: http://aitravel-gateway:3000
+    depends_on:
+      - gateway
+    networks:
+      - aitravel
+
+volumes:
+  pgdata:
+
+networks:
+  aitravel:

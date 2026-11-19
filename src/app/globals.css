@@ -1,0 +1,523 @@
+@import 'https://fonts.googleapis.cn/css2?family=Noto+Sans+SC:wght@400;500;700;900&display=swap';
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+  --font-sans:
+    'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', ui-sans-serif,
+    system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
+    'Courier New', monospace;
+
+  /* 品牌色 */
+  --color-mint: #10b981;
+  --color-mint-deep: #059669;
+  --color-sun: #f59e0b;
+  --color-coral: #fb7185;
+  --color-sky: #38bdf8;
+  --color-cream: #f6fbf7;
+  --color-ink: #0f2e22;
+  --color-ink-soft: #5b7568;
+}
+
+:root {
+  --radius: 0.875rem;
+  --background: #f6fbf7;
+  --foreground: #0f2e22;
+  --card: #fff;
+  --card-foreground: #0f2e22;
+  --popover: #fff;
+  --popover-foreground: #0f2e22;
+  --primary: #10b981;
+  --primary-foreground: #fff;
+  --secondary: #ecfdf5;
+  --secondary-foreground: #065f46;
+  --muted: #eef5f0;
+  --muted-foreground: #5b7568;
+  --accent: #d1fae5;
+  --accent-foreground: #065f46;
+  --destructive: #f43f5e;
+  --border: #e2ede6;
+  --input: #e2ede6;
+  --ring: #10b981;
+  --chart-1: #10b981;
+  --chart-2: #38bdf8;
+  --chart-3: #f59e0b;
+  --chart-4: #fb7185;
+  --chart-5: #0d9488;
+  --sidebar: #fff;
+  --sidebar-foreground: #0f2e22;
+  --sidebar-primary: #10b981;
+  --sidebar-primary-foreground: #fff;
+  --sidebar-accent: #d1fae5;
+  --sidebar-accent-foreground: #065f46;
+  --sidebar-border: #e2ede6;
+  --sidebar-ring: #10b981;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body {
+    height: 100%;
+
+    /* 移动端：100dvh 适配动态视口（键盘/工具栏伸缩） */
+    height: 100dvh;
+  }
+  body {
+    @apply bg-background text-foreground;
+
+    overscroll-behavior-y: none;
+
+    /* 去除移动端点击高亮灰块 */
+    -webkit-tap-highlight-color: transparent;
+
+    /* iOS 输入框字号 <16px 会自动放大页面，统一兜底 */
+    text-size-adjust: 100%;
+  }
+
+  /* iOS 聚焦防自动缩放：输入控件字号不小于 16px（视觉仍由 tailwind 类控制时可覆盖） */
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+
+  /* 安全区变量（iPhone 刘海/底部横条） */
+  :root {
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+  }
+}
+
+/* 安全区工具类 */
+.safe-bottom {
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 0.75rem);
+}
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0);
+}
+
+/* 键盘弹起时（visualViewport 判定，见 capacitor-init）输入条去掉底部安全区，贴紧键盘 */
+[data-kb-open] {
+  --kb-safe: 0px;
+}
+
+/* ---------- 移动端交互统一 ---------- */
+
+/* 去除点击高亮（WebView 灰块） */
+.tap-highlight-none {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 消除移动端 300ms 点击延迟 + 防止快速双击缩放（manipulation 保留平移/双指缩放，不影响地图手势） */
+a,
+button,
+[role='button'],
+input,
+select,
+textarea,
+label {
+  touch-action: manipulation;
+}
+
+/* 全屏覆盖层进场（攻略详情 / 群聊等页面级视图） */
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+.overlay-enter {
+  animation: overlay-in 240ms cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: transform, opacity;
+}
+
+/* 全屏覆盖层退场（exit-faster-than-enter：160ms ≈ 进场 240ms 的 ~67%，离开加速） */
+@keyframes overlay-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+.overlay-leave {
+  animation: overlay-out 160ms cubic-bezier(0.4, 0, 1, 1);
+  will-change: transform, opacity;
+}
+
+/* 底部导航玻璃质感 */
+.bottom-nav-glass {
+  backdrop-filter: saturate(160%) blur(14px);
+  /* stylelint-disable-next-line property-no-vendor-prefix -- Safari/WebKit 仍需 -webkit- 前缀实现毛玻璃 */
+  -webkit-backdrop-filter: saturate(160%) blur(14px);
+  padding-bottom: env(safe-area-inset-bottom, 0);
+}
+
+body {
+  @apply font-sans;
+}
+
+/* ---------- 无障碍 / 桌面端体验 ---------- */
+
+/* 可点击按钮统一显示手型光标（浏览器默认 button 为 default 箭头） */
+button:not(:disabled),
+[role='button']:not([aria-disabled='true']) {
+  cursor: pointer;
+}
+
+/* 键盘焦点可见性：统一 focus-visible 外框（不干扰鼠标点击） */
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* ---------- 高德地图主题适配 ---------- */
+.amap-marker-content {
+  box-shadow: none;
+  border: none;
+  background: transparent;
+}
+
+.amap-logo,
+.amap-copyright {
+  opacity: 0.65;
+}
+
+/* 自定义地点 pin */
+.place-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 48px;
+  position: relative;
+  transform-origin: bottom center;
+  transition: transform 0.18s ease;
+  cursor: pointer;
+}
+
+.place-pin.is-active {
+  transform: translateY(-4px) scale(1.12);
+  z-index: 1000 !important;
+}
+
+.place-pin .pin-body {
+  width: 36px;
+  height: 36px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 5px 12px rgb(15 46 34 / 28%);
+  border: 2.5px solid #fff;
+}
+
+.place-pin .pin-emoji {
+  transform: rotate(45deg);
+  font-size: 17px;
+  line-height: 1;
+}
+
+.place-pin .pin-count {
+  position: absolute;
+  top: -4px;
+  right: -2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #fff;
+  box-sizing: content-box;
+}
+
+/* 搜索定位中心标记（珊瑚色地名 pin，锚点 = badge 底部中心） */
+.search-pin {
+  transform: translate(-50%, -100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  animation: search-pin-pop 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.search-pin-badge {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: linear-gradient(135deg, #fb7185, #f59e0b);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 2px solid #fff;
+  box-shadow: 0 6px 16px rgb(251 113 133 / 45%);
+}
+
+.search-pin-arrow {
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  background: #f59e0b;
+  transform: rotate(45deg);
+  border-radius: 2px;
+}
+
+@keyframes search-pin-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -80%) scale(0.7);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -100%) scale(1);
+  }
+}
+
+/* 当前位置脉冲点 */
+.user-marker {
+  width: 20px;
+  height: 20px;
+  position: relative;
+}
+
+.user-marker .dot {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #38bdf8;
+  border: 3px solid #fff;
+  box-shadow: 0 2px 8px rgb(56 189 248 / 55%);
+  z-index: 2;
+}
+
+.user-marker .pulse {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgb(56 189 248 / 35%);
+  animation: user-pulse 1.8s ease-out infinite;
+}
+
+@keyframes user-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+
+/* 定位遮罩弹跳针 */
+@keyframes pin-bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-14px);
+  }
+}
+
+.locate-pin {
+  animation: pin-bounce 1s ease-in-out infinite;
+}
+
+/* 抽屉抓手 */
+.sheet-handle {
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: #cdddd2;
+}
+
+/* 隐藏滚动条但保留滚动 */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* 成功 emoji 气泡 */
+@keyframes pop-bubble {
+  0% {
+    transform: translate(-50%, 0) scale(0.4);
+    opacity: 0;
+  }
+  60% {
+    transform: translate(-50%, -18px) scale(1.1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -26px) scale(1);
+    opacity: 1;
+  }
+}
+.pop-bubble {
+  animation: pop-bubble 0.35s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+/* ---------- 管理后台通用表单控件 ---------- */
+.admin-input {
+  width: 100%;
+  height: 2.5rem;
+  border-radius: 0.75rem;
+  border: 1px solid #e2e8f0;
+  padding: 0 0.75rem;
+  font-size: 0.875rem;
+  outline: none;
+  background: #fff;
+  color: #1e293b;
+}
+textarea.admin-input {
+  height: auto;
+  padding: 0.6rem 0.75rem;
+}
+.admin-input:focus {
+  border-color: #34d399;
+  box-shadow: 0 0 0 2px #d1fae5;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.admin-fade {
+  animation: fade-in 0.22s ease both;
+}
+
+@keyframes stagger-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes trip-dialog-up {
+  from {
+    opacity: 0;
+    transform: translateY(40px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* 弹窗退场（exit-faster-than-enter：170ms ≈ 进场 260ms 的 ~65%，离开加速） */
+@keyframes trip-dialog-down {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(40px) scale(0.98);
+  }
+}
+.trip-dialog-leave {
+  animation: trip-dialog-down 170ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.stagger-item {
+  animation: stagger-up 0.32s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+/* 尊重系统「减弱动态效果」：关闭装饰性动画/过渡，内容即时呈现，不影响功能 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .stagger-item,
+  .admin-fade {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
