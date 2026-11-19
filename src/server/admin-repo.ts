@@ -2,6 +2,7 @@ import "server-only";
 import { getSupabaseClient } from "@/storage/database/supabase-client";
 import { ensureFresh } from "@/server/pois-service";
 import { chinaDateAfter, chinaDateStr, chinaTodayStr } from "@/lib/date";
+import { clampPage as clampPageShared, clampPageSize as clampPageSizeShared } from "@/lib/paging";
 
 export interface PageResult<T> {
   items: T[];
@@ -13,9 +14,16 @@ export interface PageResult<T> {
 const PAGE_SIZE_DEFAULT = 10;
 
 function pageRange(page: number, pageSize: number): { from: number; to: number } {
-  const p = Math.max(1, page);
-  const size = Math.min(100, Math.max(1, pageSize));
-  return { from: (p - 1) * size, to: (p - 1) * size + size - 1 };
+  return { from: (page - 1) * pageSize, to: (page - 1) * pageSize + pageSize - 1 };
+}
+
+/** 页码/每页条数（统一下限/上限，非法值收敛） */
+function clampPage(page: number | undefined): number {
+  return clampPageShared(page);
+}
+
+function clampPageSize(size: number | undefined): number {
+  return clampPageSizeShared(size, PAGE_SIZE_DEFAULT, 100);
 }
 
 function todayStr(): string {
@@ -67,8 +75,8 @@ export interface PoiAdminFilter {
 }
 
 export async function listPoisAdmin(filter: PoiAdminFilter): Promise<PageResult<Record<string, unknown>>> {
-  const page = Math.max(1, filter.page ?? 1);
-  const pageSize = Math.min(100, filter.pageSize ?? PAGE_SIZE_DEFAULT);
+  const page = clampPage(filter.page);
+  const pageSize = clampPageSize(filter.pageSize);
   const { from, to } = pageRange(page, pageSize);
 
   const supabase = getSupabaseClient();
@@ -121,8 +129,8 @@ export async function listGuidesAdmin(filter: {
   source?: "ai" | "custom";
   sort?: "latest" | "score" | "likes" | "comments";
 }): Promise<PageResult<Record<string, unknown>>> {
-  const page = Math.max(1, filter.page ?? 1);
-  const pageSize = Math.min(100, filter.pageSize ?? PAGE_SIZE_DEFAULT);
+  const page = clampPage(filter.page);
+  const pageSize = clampPageSize(filter.pageSize);
   const { from, to } = pageRange(page, pageSize);
 
   const supabase = getSupabaseClient();
@@ -196,8 +204,8 @@ export async function listTripsAdmin(filter: {
   scope?: "upcoming" | "past";
   status?: "open" | "closed";
 }): Promise<PageResult<Record<string, unknown>>> {
-  const page = Math.max(1, filter.page ?? 1);
-  const pageSize = Math.min(100, filter.pageSize ?? PAGE_SIZE_DEFAULT);
+  const page = clampPage(filter.page);
+  const pageSize = clampPageSize(filter.pageSize);
   const { from, to } = pageRange(page, pageSize);
 
   const supabase = getSupabaseClient();
@@ -262,8 +270,8 @@ export async function listUsersAdmin(filter: {
   q?: string;
   status?: "active" | "disabled";
 }): Promise<PageResult<Record<string, unknown>>> {
-  const page = Math.max(1, filter.page ?? 1);
-  const pageSize = Math.min(100, filter.pageSize ?? PAGE_SIZE_DEFAULT);
+  const page = clampPage(filter.page);
+  const pageSize = clampPageSize(filter.pageSize);
   const { from, to } = pageRange(page, pageSize);
 
   const supabase = getSupabaseClient();
@@ -420,8 +428,8 @@ export async function listCommentsAdmin(filter: {
   pageSize?: number;
   q?: string;
 }): Promise<PageResult<Record<string, unknown>>> {
-  const page = Math.max(1, filter.page ?? 1);
-  const pageSize = Math.min(100, filter.pageSize ?? PAGE_SIZE_DEFAULT);
+  const page = clampPage(filter.page);
+  const pageSize = clampPageSize(filter.pageSize);
   const { from, to } = pageRange(page, pageSize);
   const supabase = getSupabaseClient();
   let query = supabase

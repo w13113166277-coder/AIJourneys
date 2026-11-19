@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/server/auth';
 import { verifyLoginCode, SmsError } from '@/server/sms-service';
-import { bindPhone } from '@/server/users-repo';
+import { bindPhone, PhoneConflictError } from '@/server/users-repo';
 
 export const dynamic = 'force-dynamic';
 
@@ -49,6 +49,10 @@ export async function POST(request: Request): Promise<Response> {
     await bindPhone(user.id, phone);
     return NextResponse.json({ ok: true, phone });
   } catch (err) {
+    // 手机号已被其他账号占用属于业务冲突 → 400 明确提示（不要吞成 500）
+    if (err instanceof PhoneConflictError) {
+      return NextResponse.json({ error: err.message, code: 'PHONE_CONFLICT' }, { status: 400 });
+    }
     console.error('[POST /api/auth/bind-phone] bind', err);
     return NextResponse.json({ error: '绑定失败，请稍后重试' }, { status: 500 });
   }

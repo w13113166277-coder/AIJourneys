@@ -123,15 +123,20 @@ export async function submitReview(
     }
   }
 
-  const guideScore = guideRow.score + delta;
+  let guideScore = guideRow.score;
 
   // 同步攻略评分与发起人积分（delta=0 时跳过写入）
   let creatorPoints = 0;
   let creatorBannedUntil: string | null = null;
 
   if (delta !== 0) {
-    const { error: upErr } = await client.from("guides").update({ score: guideScore }).eq("id", guideId);
+    // 数据库函数原子自增评分，避免与并发评价互相覆盖
+    const { data: nextScore, error: upErr } = await client.rpc("fn_adjust_guide_score", {
+      p_guide_id: guideId,
+      p_delta: delta,
+    });
     if (upErr) throw new Error(`更新攻略评分失败: ${upErr.message}`);
+    guideScore = typeof nextScore === "number" ? nextScore : guideRow.score + delta;
     if (creatorId != null) {
       const change = await adjustUserPoints(creatorId, delta);
       creatorPoints = change.points;

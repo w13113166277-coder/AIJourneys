@@ -267,24 +267,27 @@ export async function listChecklist(tripId: number): Promise<ChecklistItemRow[]>
   return (data as ChecklistItemRow[] | null) ?? [];
 }
 
-/** 首次进入：若清单为空则写入模板（幂等：再次进入不重复写） */
+/**
+ * 首次进入：若清单为空则写入模板（幂等：再次进入不重复写）
+ * 并发安全：靠 trip_checklist_items(trip_id, name) 唯一索引 + upsert(ignoreDuplicates) 兜底，
+ * 两个请求同时初始化也只会各写一次，不会产生重复项。
+ */
 export async function ensureChecklistTemplate(tripId: number, creatorId: number): Promise<ChecklistItemRow[]> {
   const existing = await listChecklist(tripId);
   if (existing.length > 0) return existing;
   const client = getSupabaseClient();
-  const { data } = await client
-    .from("trip_checklist_items")
-    .insert(
-      CHECKLIST_TEMPLATE.map((t) => ({
-        trip_id: tripId,
-        name: t.name,
-        category: t.category,
-        source: "template",
-        creator_id: creatorId,
-      })),
-    )
-    .select("id, trip_id, name, category, checked, source, creator_id, created_at");
-  return (data as ChecklistItemRow[] | null) ?? [];
+  const { error } = await client.from("trip_checklist_items").upsert(
+    CHECKLIST_TEMPLATE.map((t) => ({
+      trip_id: tripId,
+      name: t.name,
+      category: t.category,
+      source: "template",
+      creator_id: creatorId,
+    })),
+    { onConflict: "trip_id,name", ignoreDuplicates: true },
+  );
+  if (error) throw new Error(`初始化清单失败: ${error.message}`);
+  return listChecklist(tripId);
 }
 
 export async function addChecklistItem(

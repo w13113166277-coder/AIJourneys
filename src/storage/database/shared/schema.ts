@@ -481,5 +481,7 @@ export const tripChecklistItems = pgTable(
   },
   (table) => [
     index("trip_checklist_items_trip_id_idx").on(table.trip_id),
+    // 同一旅行下同名物品唯一：配合 upsert(ignoreDuplicates) 防止并发初始化产生重复项
+    uniqueIndex("trip_checklist_items_trip_name_idx").on(table.trip_id, table.name),
   ]
 );

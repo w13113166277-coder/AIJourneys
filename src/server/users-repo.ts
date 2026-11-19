@@ -52,6 +52,14 @@ function toSessionUser(row: UserRow): SessionUser {
   };
 }
 
+/** 手机号已被其他账号占用（业务冲突，路由应返回 400 而非 500） */
+export class PhoneConflictError extends Error {
+  constructor(message = '该手机号已被其他账号绑定，请更换手机号') {
+    super(message);
+    this.name = 'PhoneConflictError';
+  }
+}
+
 /** 绑定/更新手机号（用户首次报名填写，或后续修改） */
 export async function bindPhone(userId: number, phone: string): Promise<void> {
   const client = getSupabaseClient();
@@ -63,7 +71,7 @@ export async function bindPhone(userId: number, phone: string): Promise<void> {
     .neq('id', userId)
     .limit(1);
   if (qErr) throw new Error(`校验手机号失败: ${qErr.message}`);
-  if (conflicts && conflicts.length > 0) throw new Error('该手机号已被其他账号绑定，请更换手机号');
+  if (conflicts && conflicts.length > 0) throw new PhoneConflictError();
   const { error } = await client.from('users').update({ phone }).eq('id', userId);
   if (error) throw new Error(`绑定手机号失败: ${error.message}`);
 }
@@ -262,34 +270,24 @@ export interface PointsChange {
 
 /**
  * 调整用户积分（评价折算给发起人）；积分被扣为负时触发 30 天禁发起
- * delta 可正可负；返回调整后的状态
+ * delta 可正可负；返回调整后的状态。
+ * 通过数据库函数 fn_adjust_user_points 行锁原子更新，避免并发评价互相覆盖。
  */
 export async function adjustUserPoints(userId: number, delta: number): Promise<PointsChange> {
   const client = getSupabaseClient();
-  const { data, error } = await client
-    .from('users')
-    .select('points, create_trip_banned_until')
-    .eq('id', userId)
-    .maybeSingle<{ points: number; create_trip_banned_until: string | null }>();
-  if (error) throw new Error(`查询用户积分失败: ${error.message}`);
-  const current = data?.points ?? 0;
-  const currentBan = data?.create_trip_banned_until ?? null;
-  const banActive = currentBan !== null && new Date(currentBan).getTime() > Date.now();
-
-  const next = current + delta;
-  let bannedUntil = currentBan;
-  let newlyBanned = false;
-  if (next < 0 && !banActive) {
-    bannedUntil = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-    newlyBanned = true;
-  }
-
-  const { error: updateErr } = await client
-    .from('users')
-    .update({ points: next, create_trip_banned_until: bannedUntil })
-    .eq('id', userId);
-  if (updateErr) throw new Error(`更新用户积分失败: ${updateErr.message}`);
-  return { points: next, bannedUntil, newlyBanned };
+  const { data, error } = await client.rpc("fn_adjust_user_points", {
+    p_user_id: userId,
+    p_delta: delta,
+  });
+  if (error) throw new Error(`更新用户积分失败: ${error.message}`);
+  const row = (Array.isArray(data) ? data[0] : data) as
+    | { points: number; create_trip_banned_until: string | null }
+    | undefined;
+  if (!row) return { points: 0, bannedUntil: null, newlyBanned: false };
+  // 返回的禁令截止时间晚于当前时刻，且本次扣分后积分仍为负 → 视为本次新触发禁令
+  const bannedUntil = row.create_trip_banned_until ?? null;
+  const newlyBanned = delta < 0 && row.points < 0 && bannedUntil != null;
+  return { points: row.points, bannedUntil, newlyBanned };
 }
 
 // ============ 用户名 / 手机号 / 支付宝登录 ============

@@ -305,6 +305,8 @@ CREATE TABLE IF NOT EXISTS trip_checklist_items (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS trip_checklist_items_trip_id_idx ON trip_checklist_items (trip_id);
+-- 同一旅行下同名物品唯一：配合 upsert(ignoreDuplicates) 防止并发初始化产生重复项
+CREATE UNIQUE INDEX IF NOT EXISTS trip_checklist_items_trip_name_idx ON trip_checklist_items (trip_id, name);
 
 CREATE TABLE IF NOT EXISTS admin_sessions (
   id         serial PRIMARY KEY,
@@ -321,6 +323,78 @@ CREATE INDEX        IF NOT EXISTS admin_sessions_expires_at_idx ON admin_session
 INSERT INTO app_settings (key, value, description)
 VALUES ('admin_username', 'admin', '管理后台登录账号')
 ON CONFLICT (key) DO NOTHING;
+
+-- ---------- 原子计数函数（解决点赞/评论/评分/积分的「读改写」竞态） ----------
+-- 说明：PostgREST 环境下通过 supabase-js 的 client.rpc(name, args) 调用。
+
+-- 攻略点赞数原子增减（下限 0）
+CREATE OR REPLACE FUNCTION fn_adjust_guide_like_count(p_guide_id bigint, p_delta integer)
+RETURNS integer LANGUAGE plpgsql AS $fn$
+DECLARE v integer;
+BEGIN
+  UPDATE guides SET like_count = greatest(0, coalesce(like_count, 0) + p_delta)
+   WHERE id = p_guide_id RETURNING like_count INTO v;
+  RETURN coalesce(v, 0);
+END
+$fn$;
+
+-- 攻略评论数原子增减（下限 0）
+CREATE OR REPLACE FUNCTION fn_adjust_guide_comment_count(p_guide_id bigint, p_delta integer)
+RETURNS integer LANGUAGE plpgsql AS $fn$
+DECLARE v integer;
+BEGIN
+  UPDATE guides SET comment_count = greatest(0, coalesce(comment_count, 0) + p_delta)
+   WHERE id = p_guide_id RETURNING comment_count INTO v;
+  RETURN coalesce(v, 0);
+END
+$fn$;
+
+-- 攻略评分原子增减（不设下限：差评累计可为负）
+CREATE OR REPLACE FUNCTION fn_adjust_guide_score(p_guide_id bigint, p_delta integer)
+RETURNS integer LANGUAGE plpgsql AS $fn$
+DECLARE v integer;
+BEGIN
+  UPDATE guides SET score = coalesce(score, 0) + p_delta
+   WHERE id = p_guide_id RETURNING score INTO v;
+  RETURN coalesce(v, 0);
+END
+$fn$;
+
+-- 用户积分原子增减 + 30 天禁发起规则（行锁保证并发安全）
+CREATE OR REPLACE FUNCTION fn_adjust_user_points(p_user_id bigint, p_delta integer)
+RETURNS TABLE (points integer, create_trip_banned_until timestamptz)
+LANGUAGE plpgsql AS $fn$
+DECLARE
+  v_current integer;
+  v_ban timestamptz;
+  v_next integer;
+  v_active boolean;
+BEGIN
+  SELECT u.points, u.create_trip_banned_until INTO v_current, v_ban
+    FROM users u WHERE u.id = p_user_id FOR UPDATE;
+
+  IF NOT FOUND THEN
+    points := 0;
+    create_trip_banned_until := null;
+    RETURN NEXT;
+    RETURN;
+  END IF;
+
+  v_current := coalesce(v_current, 0);
+  v_active := v_ban IS NOT NULL AND v_ban > now();
+  v_next := v_current + p_delta;
+
+  IF v_next < 0 AND NOT v_active THEN
+    v_ban := now() + interval '30 days';
+  END IF;
+
+  UPDATE users SET points = v_next, create_trip_banned_until = v_ban WHERE id = p_user_id;
+
+  points := v_next;
+  create_trip_banned_until := v_ban;
+  RETURN NEXT;
+END
+$fn$;
 
 COMMIT;
 

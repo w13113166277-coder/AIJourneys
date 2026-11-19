@@ -27,14 +27,13 @@ export async function likeGuide(userId: number, guideId: number): Promise<{ like
   if (error && !(error.message.includes("duplicate") || error.code === "23505")) {
     throw new Error(`点赞失败: ${error.message}`);
   }
-  const inserted = !error;
-  if (inserted) {
-    // 行级唯一约束保底防重；计数读改写允许极小误差
-    const { data } = await client.from("guides").select("like_count").eq("id", guideId).single();
-    await client
-      .from("guides")
-      .update({ like_count: ((data as { like_count: number } | null)?.like_count ?? 0) + 1 })
-      .eq("id", guideId);
+  if (!error) {
+    // 行级唯一约束防重复；计数用数据库函数原子自增，避免读改写竞态
+    const { data, error: rpcErr } = await client.rpc("fn_adjust_guide_like_count", {
+      p_guide_id: guideId,
+      p_delta: 1,
+    });
+    if (!rpcErr && typeof data === "number") return { liked: true, like_count: data };
   }
   const { data } = await client.from("guides").select("like_count").eq("id", guideId).single();
   return { liked: true, like_count: (data as { like_count: number } | null)?.like_count ?? 0 };
@@ -51,11 +50,11 @@ export async function unlikeGuide(userId: number, guideId: number): Promise<{ li
     .select("id");
   if (error) throw new Error(`取消点赞失败: ${error.message}`);
   if ((deleted?.length ?? 0) > 0) {
-    const { data } = await client.from("guides").select("like_count").eq("id", guideId).single();
-    await client
-      .from("guides")
-      .update({ like_count: Math.max(0, ((data as { like_count: number } | null)?.like_count ?? 1) - 1) })
-      .eq("id", guideId);
+    const { data, error: rpcErr } = await client.rpc("fn_adjust_guide_like_count", {
+      p_guide_id: guideId,
+      p_delta: -1,
+    });
+    if (!rpcErr && typeof data === "number") return { liked: false, like_count: data };
   }
   const { data } = await client.from("guides").select("like_count").eq("id", guideId).single();
   return { liked: false, like_count: (data as { like_count: number } | null)?.like_count ?? 0 };
@@ -146,12 +145,9 @@ export async function addGuideComment(
   if (error || !data) throw new Error(`发表评论失败: ${error?.message ?? "未知"}`);
   const row = data as { id: number; guide_id: number; parent_id: number | null; content: string; created_at: string };
 
-  // 联动评论计数
-  const { data: cnt } = await client.from("guides").select("comment_count").eq("id", guideId).single();
-  await client
-    .from("guides")
-    .update({ comment_count: ((cnt as { comment_count: number } | null)?.comment_count ?? 0) + 1 })
-    .eq("id", guideId);
+  // 联动评论计数（数据库函数原子自增，避免读改写竞态）
+  const { error: cntErr } = await client.rpc("fn_adjust_guide_comment_count", { p_guide_id: guideId, p_delta: 1 });
+  if (cntErr) throw new Error(`更新评论计数失败: ${cntErr.message}`);
 
   // 站内通知：评论 → 攻略作者；回复 → 被回复者（均不通知自己，best-effort）
   void (async () => {
@@ -204,26 +200,28 @@ export async function deleteGuideComment(
   if (!comment) return { deleted: false };
   const c = comment as { id: number; guide_id: number; user_id: number | null };
 
-  const { data: guide } = await client.from("guides").select("user_id, comment_count").eq("id", c.guide_id).maybeSingle();
+  const { data: guide } = await client.from("guides").select("user_id").eq("id", c.guide_id).maybeSingle();
   const guideAuthorId = (guide as { user_id: number | null } | null)?.user_id ?? null;
   if (c.user_id !== userId && guideAuthorId !== userId) {
     throw new Error("无权删除该评论");
   }
 
   // 顶层评论级联删除子回复
-  const { data: children } = await client
+  const { data: children, error: childErr } = await client
     .from("guide_comments")
     .delete()
     .eq("parent_id", commentId)
     .select("id");
+  if (childErr) throw new Error(`删除回复失败: ${childErr.message}`);
   const { error } = await client.from("guide_comments").delete().eq("id", commentId);
   if (error) throw new Error(`删除评论失败: ${error.message}`);
 
+  // 计数按实际删除条数原子回拨，避免读改写竞态
   const removed = 1 + (children?.length ?? 0);
-  const current = (guide as { comment_count: number } | null)?.comment_count ?? removed;
-  await client
-    .from("guides")
-    .update({ comment_count: Math.max(0, current - removed) })
-    .eq("id", c.guide_id);
+  const { error: cntErr } = await client.rpc("fn_adjust_guide_comment_count", {
+    p_guide_id: c.guide_id,
+    p_delta: -removed,
+  });
+  if (cntErr) throw new Error(`更新评论计数失败: ${cntErr.message}`);
   return { deleted: true };
 }

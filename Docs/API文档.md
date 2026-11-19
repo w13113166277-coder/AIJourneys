@@ -18,8 +18,8 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/auth/config` | 登录方式配置：`{ login_mode, simulate_login, password_login, alipay_login_enabled, alipay:{configured,mock}, realname_required, sms_login, sms:{configured,mock} }`——`login_mode` 为 `sms`（手机号短信验证码，默认）或 `simulate`（`SIMULATE_LOGIN` 开启时叠加模拟登录快捷入口）；`password_login:false`（用户名密码登录已移除，恒 false）；`alipay_login_enabled` 支付宝一键登录入口（已配置自动启用）；`realname_required:true`（`REALNAME_REQUIRED` 默认 true，发起/参加旅行强制实名）；`sms_login:true`（短信验证码登录为默认方式）；微信登录字段已移除 |
-| POST | `/api/auth/demo-login` | **一键体验（演示模式）**：免注册登录预置演示账号（openid `dev:demo:main`），首次自动幂等种子 2 条公开攻略 + 1 个进行中的旅行（含集合点/预算/群聊欢迎语；进程内互斥 + 唯一索引容错防并发重复）→ `{ user:{ id, nickname, avatar_url, phone, is_demo:true } }`；403 `ACCOUNT_DISABLED` 演示账号被禁用 |
+| GET | `/api/auth/config` | 登录方式配置：`{ login_mode, simulate_login, password_login, alipay_login_enabled, alipay:{configured,mock}, realname_required, sms_login, sms:{configured,mock} }`——`login_mode` 为 `sms`（手机号短信验证码）或 `simulate`（`SIMULATE_LOGIN` 开启时叠加模拟登录快捷入口）；`password_login:false`（用户名密码登录已移除，恒 false）；`alipay_login_enabled` 支付宝一键登录入口（凭据齐全自动启用）；`realname_required` 由 env `REALNAME_REQUIRED` 决定（默认 false，当前部署设为 true → 发起/参加旅行强制实名）；`sms_login:true`（短信验证码登录为默认方式）；微信登录字段已移除 |
+| POST | `/api/auth/demo-login` | **一键体验（演示模式）**：免注册登录预置演示账号（openid `dev:demo:main`），首次自动幂等创建 **10 个演示用户**（1 演示账号 + 9 个模拟用户，不含攻略/旅行等业务数据；进程内互斥 + openid 唯一索引容错防并发重复）→ `{ user:{ id, nickname, avatar_url, phone, is_demo:true } }`；403 `ACCOUNT_DISABLED` 演示账号被禁用 |
 | GET | `/api/auth/alipay/authorize` | 跳转支付宝授权页（state cookie 防 CSRF）；**须带 `?agreed=1`**（登录面板勾选协议后放行），否则 400 `TERMS_NOT_AGREED`；未配置时 503 `ALIPAY_NOT_CONFIGURED`（前端按钮禁用） |
 | GET | `/api/auth/alipay/callback` | 支付宝授权回调：校验 state → auth_code 换 token → 拉取用户信息 → 自动创建/关联用户（openid `alipay:<user_id>`）→ 重定向 `/?login=alipay` |
 | POST | `/api/auth/sms/send` | 发送短信验证码（默认登录方式，阿里云 dysmsapi `SendSms`）。body `{ phone }` → `{ sent, mock, retry_after, dev_code? }`；429 `SMS_TOO_FREQUENT` / `SMS_DAILY_LIMIT`；400 `INVALID_PHONE` |
@@ -50,8 +50,8 @@
 | POST | `/api/pois/:id/narrate/ask` | **拍照讲解现场追问（行中场景）**（需登录 401）。body `{ question(1-300 字), context?(讲解原文 ≤8000), history?([{role:"user"\|"assistant",content}] ≤6 轮) }` → `{ answer }`；百炼基于讲解上下文+景点背景连续问答，ASK_SYSTEM 严格区分史实/传说、≤300 字、不重复整段讲解、不编造；游玩点不存在 404；未配置百炼 503；远程失败/无效输出 502。前端 photo-narrate-sheet 讲解结果下「💬 现场追问」对话线程 + 快捷问题 chips |
 | GET | `/api/search/poi?keywords&city` | 高德 POI 搜索定位代理（未配置返回 `configured:false`） |
 | GET | `/api/search/gather-around?lat&lng&radius?` | **集合点周边推荐**（发起旅行选集合点）：lat/lng 为 GCJ-02（前端以旅行游玩点坐标传入），radius 默认 1500、范围 200~5000，仅接受中国大陆经纬度范围。服务端顺序调用高德周边搜索并按配额聚合：地铁站（2km，多出口按站聚合）/公交站/景区入口游客中心广场/停车场出入口，按距离升序最多 10 条。返回 `{ configured, results: [{ name, address, city, district, lat, lng, distance_m }] }`；未配置 Key `configured:false`，坐标非法 400 |
-| GET | `/api/map/config` | 高德 JS Key 下发 |
-| GET | `/api/pois/overview?city&tab?&lat?&lng?` | **地图总览**（公开）：只读 DB，不触发推荐源拉取；返回该城市全部坐标非空游玩点（上限 300），含自定义点（`source=custom`，珊瑚 pin），附 `distance/distance_km`（提供 lat/lng 时）。tab 过滤：`全部` 或具体分类（custom 点仅「全部」/「自定义」返回）。返回 `{ pois, count }` |
+| GET | `/api/map/config` | 高德 JS Key 下发（**首页地图已下线，前端当前不再调用**，接口保留） |
+| GET | `/api/pois/overview?city&tab?&lat?&lng?` | **地图总览**（公开）：只读 DB，不触发推荐源拉取；返回该城市全部坐标非空游玩点（上限 300），含自定义点（`source=custom`），附 `distance/distance_km`（提供 lat/lng 时）。**首页地图已下线，前端当前不再调用**（接口保留）。返回 `{ pois, count }` |
 
 ### 1.3 攻略
 

@@ -23,15 +23,17 @@ src/components/native/capacitor-init.tsx   # App 内初始化：状态栏/返回
 | --- | --- | --- |
 | `appId` | `com.aitravel.app` | 应用包名（上架前可改） |
 | `appName` | `AI旅行` | 桌面图标名称 |
-| `server.url` | 当前 preview 域名 | **正式发版时替换为正式 HTTPS 域名** |
-| `server.allowNavigation` | `*.coze.site`、`*.supabase.co`、`*.amap.com`、`*.alipay.com` | 放行接口/数据/地图/支付域，其余域跳系统浏览器 |
-| `server.androidScheme` | `https` | 避免混合内容 |
+| `server.url` | `CAPACITOR_SERVER_URL` 环境变量优先，否则回退 preview 域名 | 当前部署指向 `https://aijourneys.nat100.top`；内网调试可传 `http://<局域网IP>:8080` |
+| `server.allowNavigation` | `*.dev.coze.site`、`*.coze.site`、`*.supabase.co`、`*.amap.com`、`*.alipay.com` + `CAPACITOR_EXTRA_DOMAINS` 追加（HTTP 调试时自动追加自身域名） | 放行接口/数据/地图/支付域，其余域跳系统浏览器 |
+| `server.androidScheme` | HTTPS 地址为 `https`，HTTP 地址自动为 `http` | 避免混合内容 |
 | `webDir` | `www` | 占位目录 |
 
-已集成原生插件：`@capacitor/keyboard`（键盘遮挡）、`@capacitor/status-bar`（状态栏）、`@capacitor/app`（返回键/生命周期）、`@capacitor/haptics`（震动反馈）、`@capacitor/clipboard`（剪贴板）。
+已集成原生插件：`@capacitor/keyboard`（键盘遮挡）、`@capacitor/status-bar`（状态栏）、`@capacitor/app`（返回键/生命周期）、`@capacitor/haptics`（震动反馈）、`@capacitor/clipboard`（剪贴板）、`@capacitor/geolocation`（定位授权 + 高精度定位）、`@capacitor/local-notifications`（新消息本地通知）、`@capacitor/filesystem`（海报/长图保存到手机文档目录）、`@capawesome/capacitor-badge`（桌面图标角标）。
 
 Android 已配置（`android/app/src/main/AndroidManifest.xml`）：
-- 权限：`INTERNET`、`VIBRATE`、`WRITE_EXTERNAL_STORAGE(maxSdkVersion=28)`
+- 权限（应用侧显式声明）：`INTERNET`、`ACCESS_NETWORK_STATE`、`ACCESS_WIFI_STATE`、`READ_PHONE_STATE`、`ACCESS_COARSE_LOCATION`、`ACCESS_FINE_LOCATION`、`VIBRATE`、`WRITE_EXTERNAL_STORAGE(maxSdkVersion=28)`
+- 插件自带权限由 Manifest 合并自动注入（如 `@capacitor/local-notifications` 的 `POST_NOTIFICATIONS`、`@capacitor/filesystem` 的存储读取）
+- `usesCleartextTraffic`（仅 HTTP 调试构建）
 - `windowSoftInputMode="adjustResize"`（键盘弹出调整布局）
 
 ---

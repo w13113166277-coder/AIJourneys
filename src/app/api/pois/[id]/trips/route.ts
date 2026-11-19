@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/server/auth";
-import { bindPhone } from "@/server/users-repo";
+import { bindPhone, PhoneConflictError } from "@/server/users-repo";
 import { getPoiRow } from "@/server/pois-repo";
 import { createTrip, TripJoinError } from "@/server/trips-repo";
 import { getGuide } from "@/server/guides-repo";
@@ -104,10 +104,11 @@ export async function POST(
       await bindPhone(user.id, body.phone);
       user.phone = body.phone;
     } catch (err) {
-      return NextResponse.json(
-        { error: err instanceof Error ? err.message : "手机号绑定失败", code: "PHONE_CONFLICT" },
-        { status: 400 },
-      );
+      // 手机号被其他账号占用 → 400 明确提示；其他异常（DB 故障等）交给外层 500
+      if (err instanceof PhoneConflictError) {
+        return NextResponse.json({ error: err.message, code: "PHONE_CONFLICT" }, { status: 400 });
+      }
+      throw err;
     }
   }
 

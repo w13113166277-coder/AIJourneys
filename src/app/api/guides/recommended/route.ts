@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { listRecommendedGuides, type GuideSort } from '@/server/guides-repo';
 import { getCurrentUser } from '@/server/auth';
+import { clampPage, clampPageSize } from '@/lib/paging';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,8 +14,8 @@ const SORTS = new Set<GuideSort>(['score', 'likes', 'latest']);
 export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
-    const page = Number(url.searchParams.get('page') ?? '1') || 1;
-    const pageSize = Number(url.searchParams.get('page_size') ?? '10') || 10;
+    const page = clampPage(url.searchParams.get('page'));
+    const pageSize = clampPageSize(url.searchParams.get('page_size'), 10, 20);
     const sortParam = url.searchParams.get('sort') ?? 'score';
     const sort: GuideSort = SORTS.has(sortParam as GuideSort) ? (sortParam as GuideSort) : 'score';
     const user = await getCurrentUser();
