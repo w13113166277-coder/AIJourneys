@@ -178,3 +178,6 @@ Desktop.ini
 .chrome-shot/
 android/local-maven/
 public/*.apk
+
+# 技能自动生成的本地学习记录
+.learnings/
