@@ -7,7 +7,7 @@
 ## 2. 团队 / 作者
 
 - 团队名称：AI旅行（个人开发者）
-- 主要提交人 GitHub ID：**待填写（提交前请替换此处）**
+- 主要提交人 GitHub ID：**267961222**
 
 ## 3. 旅行场景与目标用户
 
@@ -69,47 +69,95 @@ Next.js 16（App Router）+ React 19 + TypeScript + Tailwind CSS 4 + shadcn/ui�
 
 ## 6. 效果展示
 
-在线预览地址：**https://aijourneys.nat100.top**
+**在线 Demo**：https://aijourneys.nat100.top ｜ **Android App**：https://aijourneys.nat100.top/aitravel.apk （约 8.9 MB）
 
-| 首页推荐（列表式信息流 + 周边游玩地） | 游玩地详情（旅行列表） |
-| :---: | :---: |
-| ![首页推荐](screenshots/01-home.png) | ![游玩地详情](screenshots/02-poi-detail.png) |
+> 按「**发现 → 规划 → 约伴 → 行中 → 行后 → 社区**」的真实使用顺序排列，一步一张图。
 
-| 旅行群聊（消息 + 工具箱） | AI 攻略详情 |
-| :---: | :---: |
-| ![旅行群聊](screenshots/03-chat.png) | ![AI 攻略](screenshots/04-guide-detail.png) |
+### 第一步 · 发现目的地
 
-| 攻略广场 | 使用指南 |
-| :---: | :---: |
-| ![攻略广场](screenshots/05-guides-square.png) | ![使用指南](screenshots/06-help.png) |
+**① 打开应用：定位后按城市 + 分类浏览周边真实游玩点**
 
-| 管理后台（数据概览） | AI 攻略体检（健康分 + 建议） |
-| :---: | :---: |
-| ![管理后台](screenshots/07-admin.png) | ![AI 攻略体检](screenshots/08-ai-checkup.png) |
+![首页推荐](screenshots/01-home.png)
 
-| 截图变行程（多模态识别） | 去哪玩决策助手（AI 对比推荐） |
-| :---: | :---: |
-| ![截图变行程](screenshots/09-from-image.png) | ![去哪玩决策助手](screenshots/10-decide.png) |
+**② 点开游玩地：看简介/价格/距离，以及当下可加入的同行旅行**
 
-| AI 旅行管家（对话式规划） | 收藏夹一键成行 |
-| :---: | :---: |
-| ![AI 旅行管家](screenshots/11-plan-chat.png) | ![收藏夹一键成行](screenshots/12-favorites-trip.png) |
+![游玩地详情](screenshots/02-poi-detail.png)
 
-| 城市主题故事漫游 | 行程应急重排（行中突发） |
-| :---: | :---: |
-| ![城市主题故事漫游](screenshots/13-story-walk.png) | ![行程应急重排](screenshots/14-replan.png) |
+**③ 纠结去哪：勾选 2–4 个候选，AI 对比亮点短板并直接给推荐**
 
-| 拍照讲解 · 现场连续追问 | 行后旅行回忆录 |
-| :---: | :---: |
-| ![拍照讲解·现场追问](screenshots/15-narrate-ask.png) | ![行后旅行回忆录](screenshots/16-memory.png) |
+![去哪玩决策助手](screenshots/10-decide.png)
+
+### 第二步 · 用 AI 做出行程
+
+**④ 一句话说需求：AI 旅行管家多轮对话收敛行程参数**
+
+![AI 旅行管家](screenshots/11-plan-chat.png)
+
+**⑤ 生成完整攻略：流式逐字输出、边写边看，可随时停止重试**
+
+![AI 攻略详情](screenshots/04-guide-detail.png)
+
+**⑥ 从别人的行程截图开始：多模态识别成可编辑攻略**
+
+![截图变行程](screenshots/09-from-image.png)
+
+**⑦ 从收藏夹开始：按地理就近串成多日行程**
+
+![收藏夹一键成行](screenshots/12-favorites-trip.png)
+
+**⑧ 从一座城市开始：选城市 + 主题线串成故事漫步**
+
+![城市主题故事漫游](screenshots/13-story-walk.png)
+
+**⑨ 出发前体检：AI 给攻略打分并列出风险与建议**
+
+![AI 攻略体检](screenshots/08-ai-checkup.png)
+
+### 第三步 · 约伴成行
+
+**⑩ 进群聊：群内置 AI 旅行助手与工具箱（AA 账单/清单/预算/公平会合点）**
+
+![旅行群聊](screenshots/03-chat.png)
+
+### 第四步 · 行中应变
+
+**⑪ 拍一张实景：AI 讲解「是什么 → 史实典故 → 传说轶事 → 观赏贴士」，可现场追问**
+
+![拍照讲解·现场追问](screenshots/15-narrate-ask.png)
+
+**⑫ 遇到突发状况：一句话让 AI 重排剩余行程**
+
+![行程应急重排](screenshots/14-replan.png)
+
+### 第五步 · 行后沉淀
+
+**⑬ 旅行回忆录：聚合真实账单、评价与群聊原话生成图文长文**
+
+![行后旅行回忆录](screenshots/16-memory.png)
+
+### 第六步 · 逛社区 / 找帮助
+
+**⑭ 攻略广场：按评分/点赞/最新浏览公开攻略**
+
+![攻略广场](screenshots/05-guides-square.png)
+
+**⑮ 使用指南：六章节图文指南**
+
+![使用指南](screenshots/06-help.png)
+
+### 附 · 管理后台
+
+**⑯ 数据概览与全站管理：游玩点/攻略/评论/旅行/用户、全局广播、系统配置**
+
+![管理后台](screenshots/07-admin.png)
 
 > 截图说明：以上截图来自演示账号（登录页「一键体验」进入）真实页面；提交前可按需替换为更高质量截图。
 >
 > **截图更新清单**（提交前建议核对）：
-> - **必须重拍**：`01-home.png`（首页已改为列表式信息流，地图已移除，分类 9→6）。
-> - **建议重拍**：`02-poi-detail.png`（新增「导航」按钮 + 简介折叠 + 约伴人数徽章）、`04-guide-detail.png`（新增「导出长图/历史版本/行程应急重排」）、`07-admin.png`（后台已全屏 + 系统配置改标签页）、`12-favorites-trip.png`、`13-story-walk.png`、`14-replan.png`（天数/第几天选择器已改为 chips 分段控件）。
-> - **建议新增**：登录页（手机号验证码 + 支付宝一键登录）、「我的」页（等级进度条 + 积分规则 + 攻略/收藏/评价收纳卡片 + 权限说明）。
-> - **可保留**：`03/05/06/08/09/10/11/15/16` 界面基本未变。
+> - **已重拍**：`01-home.png`（列表式信息流）、`02-poi-detail.png`、`03-chat.png`、`04-guide-detail.png`。
+> - **建议重拍**：`07-admin.png`（后台已全屏 + 系统配置改标签页）、`12-favorites-trip.png`、`13-story-walk.png`、`14-replan.png`（天数/第几天选择器已改为 chips 分段控件）。
+> - **建议新增**：登录页（手机号验证码 + 支付宝一键登录）、「我的」页（等级进度条 + 积分规则 + 内容收纳卡片 + 权限说明）。
+> - **可保留**：`05/06/08/09/10/11/15/16` 界面基本未变。
 
 ## 7. 项目链接与复现方式
 
@@ -139,7 +187,7 @@ Next.js 16（App Router）+ React 19 + TypeScript + Tailwind CSS 4 + shadcn/ui�
 
 ## 9. 附注（提交前请处理）
 
-- [ ] **填写主要提交人 GitHub ID**（第 2 节占位处）
+- [x] **主要提交人 GitHub ID：267961222**（已填写于第 2 节）
 - [ ] 管理后台「系统配置 → 阿里云百炼」填入百炼 API Key 并执行连通性测试（攻略生成走百炼运行时链路）
 - [ ] 检查/更换第 6 节截图（当前为演示账号截图，位于 `Docs/screenshots/`，可按需重拍替换）
-- [ ] 部署上线后补充第 6/7 节在线预览地址，并同步更新 `capacitor.config.ts` 的 `server.url`
+- [x] **在线预览地址已填**：https://aijourneys.nat100.top （App 下载：https://aijourneys.nat100.top/aitravel.apk）

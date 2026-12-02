@@ -186,13 +186,8 @@ export function TripsPanel(props: {
     let list = plaza;
     if (plazaCity) list = list.filter((t) => t.city === plazaCity);
     if (plazaDays != null) list = list.filter((t) => daysUntil(t.depart_date) <= plazaDays);
-    // 满员置底，其余按出发日期升序
-    return [...list].sort((a, b) => {
-      const aFull = a.participant_count >= a.max_people;
-      const bFull = b.participant_count >= b.max_people;
-      if (aFull !== bFull) return aFull ? 1 : -1;
-      return a.depart_date.localeCompare(b.depart_date);
-    });
+    // 后端已过滤满员行程并按出发日期升序，这里只需按筛选条件保留原顺序
+    return list;
   }, [plaza, plazaCity, plazaDays]);
 
   /** 最近一次未出发的旅行（按出发日期升序取首条） */
@@ -308,7 +303,7 @@ export function TripsPanel(props: {
             ) : plaza.length === 0 ? (
               <EmptyState
                 icon="🤝"
-                title="还没有人发起旅行"
+                title="暂时没有可加入的约伴"
                 desc="去地图挑个好地方，成为第一个发起约伴的人吧"
                 actionText="去逛逛"
                 onAction={props.onGoHome}

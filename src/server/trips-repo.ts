@@ -140,7 +140,7 @@ function toSummary(
   };
 }
 
-/** 某游玩点下的旅行计划（未过期升序在前，已过期沉底） */
+/** 某游玩点下的旅行计划（已出发 / 满员的行程不再展示；本人参与的保留入口） */
 export async function listTripsForPoi(poiId: number, currentUserId?: number): Promise<TripSummary[]> {
   const client = getSupabaseClient();
   const { data, error } = await client
@@ -154,17 +154,18 @@ export async function listTripsForPoi(poiId: number, currentUserId?: number): Pr
   const today = todayStr();
   return rows
     .map((r) => toSummary(r, byTrip.get(r.id) ?? [], currentUserId, extras))
-    .sort((a, b) => {
-      const aFuture = a.depart_date >= today;
-      const bFuture = b.depart_date >= today;
-      if (aFuture !== bFuture) return aFuture ? -1 : 1;
-      return aFuture
-        ? a.depart_date.localeCompare(b.depart_date)
-        : b.depart_date.localeCompare(a.depart_date);
-    });
+    .filter((t) => {
+      // 已过期（已出发）的一律不展示；本人发起的/已参加的行程在「我的行程」里查看
+      if (t.depart_date < today) return false;
+      // 满员的行程不再展示，但本人发起或已参加的仍保留入口（可进群聊/工具箱）
+      const mine = t.is_creator || t.joined;
+      if (t.participant_count >= t.max_people && !mine) return false;
+      return true;
+    })
+    .sort((a, b) => a.depart_date.localeCompare(b.depart_date));
 }
 
-/** 约伴广场：跨游玩点的「可加入」旅行（open + 未过期），按出发日期升序 */
+/** 约伴广场：跨游玩点的「可加入」旅行（open + 未过期 + 未满员），按出发日期升序 */
 export async function listOpenTrips(limit = 50, currentUserId?: number): Promise<OpenTripItem[]> {
   const client = getSupabaseClient();
   const today = todayStr();
@@ -186,27 +187,30 @@ export async function listOpenTrips(limit = 50, currentUserId?: number): Promise
     getTripExtras(rows as TripRow[]),
   ]);
 
-  return rows.map((r) => {
-    const participants = byTrip.get(r.id) ?? [];
-    const creatorPoints = r.creator_id != null ? extras.creatorPoints.get(r.creator_id) : undefined;
-    return {
-      trip_id: r.id,
-      poi_id: r.poi_id,
-      poi_name: r.pois?.name ?? "未知地点",
-      poi_image: r.pois?.image ?? null,
-      city: r.pois?.city ?? "",
-      depart_date: r.depart_date,
-      max_people: r.max_people,
-      participant_count: participants.length,
-      creator_name: r.creator_name,
-      creator_level: creatorPoints != null ? Math.max(0, Math.floor(creatorPoints / 100)) : 0,
-      gather_place_name: r.gather_place_name ?? null,
-      gather_at: r.gather_at ?? null,
-      budget: r.budget ?? null,
-      joined: currentUserId != null ? participants.some((p) => p.user_id === currentUserId) : false,
-      is_creator: currentUserId != null ? r.creator_id === currentUserId : false,
-    };
-  });
+  return rows
+    .map((r) => {
+      const participants = byTrip.get(r.id) ?? [];
+      const creatorPoints = r.creator_id != null ? extras.creatorPoints.get(r.creator_id) : undefined;
+      return {
+        trip_id: r.id,
+        poi_id: r.poi_id,
+        poi_name: r.pois?.name ?? "未知地点",
+        poi_image: r.pois?.image ?? null,
+        city: r.pois?.city ?? "",
+        depart_date: r.depart_date,
+        max_people: r.max_people,
+        participant_count: participants.length,
+        creator_name: r.creator_name,
+        creator_level: creatorPoints != null ? Math.max(0, Math.floor(creatorPoints / 100)) : 0,
+        gather_place_name: r.gather_place_name ?? null,
+        gather_at: r.gather_at ?? null,
+        budget: r.budget ?? null,
+        joined: currentUserId != null ? participants.some((p) => p.user_id === currentUserId) : false,
+        is_creator: currentUserId != null ? r.creator_id === currentUserId : false,
+      };
+    })
+    // 满员的不再展示（广场只列「还能报名」的行程）
+    .filter((t) => t.participant_count < t.max_people);
 }
 
 export async function getTripRow(tripId: number): Promise<TripRow | null> {
