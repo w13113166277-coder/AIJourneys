@@ -7,6 +7,7 @@ import { getSupabaseClient } from '../storage/database/supabase-client';
 import { upsertDevUser, randomAvatarDataUri } from './users-repo';
 import type { SessionUser } from './auth';
 import { chinaDateAfter } from '../lib/date';
+import { REVIEW_SCORES } from '../lib/level';
 
 /** 演示账号固定 openid（dev-login 体系前缀 + 演示标识） */
 export const DEMO_OPENID = 'dev:demo:main';
@@ -80,13 +81,15 @@ function makeGuideContent(poi: PoiSeed, days: number, focus: string): string {
 }
 
 /**
- * 真实感精选数据（6 攻略 + 4 旅行）
+ * 真实感精选数据（10 攻略 + 8 旅行）
  *
  * 与下方「批量模板数据」互补：这里用真实景点 + 针对性的行程内容，
- * 并刻意包含 1 个已满员旅行、1 个已过期旅行，用于验证列表过滤逻辑
- * （listTripsForPoi 不展示他人已满员/已过期行程；listOpenTrips 不展示满员）。
+ * 并刻意包含 1 个已满员旅行、1 个已过期旅行（验证列表过滤），
+ * 以及 3 个已结束旅行（带 AA 账单、物品清单、评价、群聊与 AI 消息，供「旅行回忆」生成）。
  *
  * 幂等策略：攻略按 (user_id, title)、旅行按 (creator_id, title) 判断是否已存在；
+ * 群聊按 (trip_id, user_id, content)、评价按 (guide_id, trip_id, reviewer_id)、
+ * 清单按 (trip_id, name)、收藏按 (user_id, poi_id) 去重；
  * 未来行程若已过期则顺延到新的相对日期，保证演示数据长期可用且不重复插入。
  */
 interface ShowcaseGuideDef {
@@ -100,18 +103,41 @@ interface ShowcaseGuideDef {
   travelIn: number;
   source: 'ai' | 'custom';
   content: string;
+  /** 是否公开（默认 true；私密攻略仅作者可见，用于演示混合状态） */
+  isPublic?: boolean;
 }
 
 interface ShowcaseChatLine {
+  /** 发送者 key；'demo'=演示账号，'ai'=AI 旅行助手（is_ai 消息） */
   simKey: string;
   content: string;
+}
+
+interface ShowcaseExpenseDef {
+  title: string;
+  amount: number;
+  payerSimKey: string;
+  /** all=全员均摊；custom=按 memberSimKeys 均摊 */
+  splitType: 'all' | 'custom';
+  memberSimKeys?: string[];
+}
+
+interface ShowcaseChecklistDef {
+  name: string;
+  category: string;
+  checked?: boolean;
+}
+
+interface ShowcaseReviewDef {
+  reviewerSimKey: string;
+  rating: 'good' | 'neutral' | 'bad';
 }
 
 interface ShowcaseTripDef {
   title: string;
   creatorSimKey: string;
   poiName: string;
-  /** 相对今天的天数：正数=未来，负数=已过期 */
+  /** 相对今天的天数：正数=未来，负数=已过期/已结束 */
   departIn: number;
   maxPeople: number;
   note: string;
@@ -119,7 +145,18 @@ interface ShowcaseTripDef {
   budget: number;
   /** 参与者（含发起人）；'demo' 表示演示账号本人 */
   memberSimKeys: string[];
+  /** 群聊：按内容幂等补齐，可安全用于已有行程 */
   chat: ShowcaseChatLine[];
+  /** 关联的精选攻略标题（用于「行程结束后评价攻略」与回忆录） */
+  linkedGuideTitle?: string;
+  /** 实际花费（元） */
+  actualCost?: number;
+  /** AA 账单（仅已结束行程） */
+  expenses?: ShowcaseExpenseDef[];
+  /** 共享物品清单 */
+  checklist?: ShowcaseChecklistDef[];
+  /** 参与者对关联攻略的评价（仅已结束行程；好评+10/差评-10） */
+  reviews?: ShowcaseReviewDef[];
 }
 
 const SHOWCASE_GUIDES: ShowcaseGuideDef[] = [
@@ -295,6 +332,120 @@ const SHOWCASE_GUIDES: ShowcaseGuideDef[] = [
 ## 推荐理由
 - 三小时抓住故宫最核心的建筑与馆藏，路线不绕，适合第一次来北京`,
   },
+  {
+    simKey: 'demo:sim:han',
+    poiName: '西安城墙',
+    title: '西安城墙骑行：永宁门到含光门',
+    days: 1,
+    budget: 150,
+    travelIn: 6,
+    source: 'ai',
+    isPublic: true,
+    content: `# 西安城墙骑行：永宁门到含光门
+
+## 行程安排
+- 16:00 永宁门（南门）登城，租自行车（单人 45 元/3 小时）
+- 16:30 顺时针骑行：朱雀门—含光门—西门，城墙上看城内老街
+- 18:00 含光门遗址博物馆（凭城墙票免费）看唐代城墙断面
+- 19:00 下城到洒金桥吃晚饭，回民街人少时再逛
+
+## 交通建议
+- 地铁 2 号线永宁门站 D 口出，步行 5 分钟到南门登城口
+
+## 住宿建议
+- 住钟楼或南门附近，晚上城墙亮灯后步行回酒店
+
+## 注意事项
+- 城墙上风大，傍晚降温快，带一件外套
+- 自行车只能在城墙租还，押金 200 元，记得带身份证
+
+## 推荐理由
+- 骑一圈 13.7 公里刚好日落，比走路省力，也能看到城墙内外的老城肌理`,
+  },
+  {
+    simKey: 'demo:sim:liu',
+    poiName: '栈桥',
+    title: '青岛两日：栈桥日出与八大关秋色',
+    days: 2,
+    budget: 800,
+    travelIn: 10,
+    source: 'custom',
+    content: `# 青岛两日：栈桥日出与八大关秋色
+
+## 行程安排
+- 第一天：05:40 栈桥等日出（回澜阁东侧礁石机位）→ 08:00 中山路吃甜沫油条 → 10:00 青岛啤酒博物馆 → 15:00 信号山看红瓦 → 18:00 台东夜市
+- 第二天：08:30 八大关（花石楼、公主楼）→ 11:00 第二海水浴场 → 14:00 小麦岛看海 → 17:00 返程
+
+## 交通建议
+- 老城区坡多，地铁 + 步行最稳；八大关内适合慢慢走
+
+## 住宿建议
+- 住栈桥或中山路附近，第一天看日出不用赶路
+
+## 注意事项
+- 海边日出风大，带防风外套；礁石湿滑别穿皮鞋
+- 啤酒博物馆需提前在公众号预约，周一闭馆
+
+## 推荐理由
+- 两天把青岛的日出、老城红瓦和海边秋色串起来，节奏不快，拍照机位密度高`,
+  },
+  {
+    simKey: 'demo:sim:lin',
+    poiName: '丽江古城',
+    title: '丽江三日慢游：古城与束河',
+    days: 3,
+    budget: 1500,
+    travelIn: 18,
+    source: 'ai',
+    isPublic: false,
+    content: `# 丽江三日慢游：古城与束河
+
+## 行程安排
+- 第一天：抵达丽江，住古城南门附近，下午逛四方街与木府（17:00 后光线好）
+- 第二天：上午黑龙潭看玉龙雪山倒影，下午束河古镇喝茶，晚上听纳西古乐
+- 第三天：白沙古镇看壁画，午后返程
+
+## 交通建议
+- 丽江站到古城打车约 20 分钟；古城内只能步行
+
+## 住宿建议
+- 选古城边缘的客栈，既安静又不用拖箱子走石板路
+
+## 注意事项
+- 海拔 2400 米，第一天别剧烈运动，多喝水
+- 古城维护费与木府门票分开，木府建议请讲解
+
+## 推荐理由
+- 三天不赶景点，把古城、束河、白沙三种节奏都体验一遍，适合带老人小孩`,
+  },
+  {
+    simKey: 'demo:sim:han',
+    poiName: '洪崖洞',
+    title: '洪崖洞夜景与山城步道（本地人版）',
+    days: 1,
+    budget: 100,
+    travelIn: -35,
+    source: 'custom',
+    content: `# 洪崖洞夜景与山城步道（本地人版）
+
+## 行程安排
+- 18:30 沧白路入口进洪崖洞，先从上往下逛，避开 20:00 人流高峰
+- 19:30 千厮门大桥中段拍洪崖洞全景（桥面人行道机位）
+- 20:30 山城步道走到较场口，路边小馆吃小面
+
+## 交通建议
+- 地铁 2 号线临江门站步行 10 分钟；看完夜景从较场口站离开，别原路返回
+
+## 住宿建议
+- 住解放碑或较场口，步行可达洪崖洞
+
+## 注意事项
+- 洪崖洞免费，内部电梯排队久，建议走楼梯
+- 桥上不能停车拍照，注意来往车辆
+
+## 推荐理由
+- 用本地人的顺序逛：先洞内再桥上，最后走山城步道，避开最挤的时段`,
+  },
 ];
 
 const SHOWCASE_TRIPS: ShowcaseTripDef[] = [
@@ -308,10 +459,15 @@ const SHOWCASE_TRIPS: ShowcaseTripDef[] = [
     gatherPlace: '断桥残雪公交站',
     budget: 200,
     memberSimKeys: ['demo:sim:chen', 'demo:sim:wang', 'demo:sim:liu', 'demo:sim:zhao'],
+    linkedGuideTitle: '西湖一日慢走：断桥—白堤—苏堤',
     chat: [
       { simKey: 'demo:sim:chen', content: '断桥见～周末天气不错，记得带防晒和充电宝。' },
       { simKey: 'demo:sim:liu', content: '收到，我带相机和三脚架，日落机位我提前占。' },
       { simKey: 'demo:sim:wang', content: '我在龙翔桥地铁站，可以一起走过去。' },
+      { simKey: 'demo:sim:chen', content: '9:00 断桥集合，走北山街到苏堤，中午在楼外楼附近吃。' },
+      { simKey: 'demo:sim:zhao', content: '我带点桂花糕，路上分着吃。' },
+      { simKey: 'ai', content: '📋 群聊小结：集合时间 09:00，地点断桥残雪公交站；路线断桥—白堤—苏堤；提醒带防晒、充电宝与饮用水。' },
+      { simKey: 'ai', content: '💡 天气提示：周六杭州多云 12–19℃，湖边风大，建议带一件薄外套。' },
     ],
   },
   {
@@ -324,9 +480,13 @@ const SHOWCASE_TRIPS: ShowcaseTripDef[] = [
     gatherPlace: '灵隐寺东门',
     budget: 100,
     memberSimKeys: ['demo:sim:wang', 'demo:sim:sun'],
+    linkedGuideTitle: '灵隐寺半日徒步：飞来峰到北高峰',
     chat: [
       { simKey: 'demo:sim:wang', content: '明早 7:30 东门集合，先看飞来峰造像。' },
       { simKey: 'demo:sim:sun', content: '好，我带登山杖，山顶财神庙见。' },
+      { simKey: 'demo:sim:wang', content: '门票我提前在公众号约好了，刷身份证进。' },
+      { simKey: 'demo:sim:sun', content: '北高峰下来可以坐缆车，膝盖不太行。' },
+      { simKey: 'ai', content: '📋 小结：7:30 灵隐寺东门集合，飞来峰—灵隐寺—北高峰；建议穿防滑鞋、带现金买香花券。' },
     ],
   },
   {
@@ -339,9 +499,14 @@ const SHOWCASE_TRIPS: ShowcaseTripDef[] = [
     gatherPlace: '三丘田码头',
     budget: 300,
     memberSimKeys: ['demo:sim:zhao', 'demo:sim:gu'],
+    linkedGuideTitle: '鼓浪屿半日小吃地图（避开人潮版）',
     chat: [
       { simKey: 'demo:sim:zhao', content: '船票记得提前买，8:30 三丘田码头集合。' },
       { simKey: 'demo:sim:gu', content: '已买好，岛上就靠走了，运动鞋安排上。' },
+      { simKey: 'demo:sim:zhao', content: '岛上小店多收现金/微信，备点零钱。' },
+      { simKey: 'demo:sim:gu', content: '日光岩要爬台阶，我早点上去占机位。' },
+      { simKey: 'ai', content: '📋 小结：8:30 三丘田码头集合，船票各自提前买；路线龙头路—日光岩—菽庄花园。' },
+      { simKey: 'ai', content: '💡 提示：岛上禁机动车，全程步行，穿舒适运动鞋。' },
     ],
   },
   {
@@ -354,38 +519,221 @@ const SHOWCASE_TRIPS: ShowcaseTripDef[] = [
     gatherPlace: '午门安检口',
     budget: 120,
     memberSimKeys: ['demo:sim:zhou', 'demo:sim:han', 'demo'],
+    linkedGuideTitle: '故宫三小时精华路线（含预约与避峰）',
     chat: [
       { simKey: 'demo:sim:zhou', content: '票都抢到了吗？午门安检口集合，8:30 前进场。' },
       { simKey: 'demo', content: '已约好，我提前一天到北京，到时候见！' },
       { simKey: 'demo:sim:han', content: '我也到了，晚上可以一起吃饭。' },
+      { simKey: 'demo:sim:zhou', content: '午门进、神武门出，珍宝馆单独买票。' },
+      { simKey: 'demo', content: '我带了充电宝和身份证，安检应该没问题。' },
+      { simKey: 'ai', content: '📋 小结：8:30 午门安检口集合；三大殿—珍宝馆—御花园；周一闭馆，记得带身份证原件。' },
+      { simKey: 'ai', content: '💡 提示：故宫内餐饮少，建议自带水和少量干粮。' },
+    ],
+  },
+  {
+    title: '洱海环湖骑行 · 已结束',
+    creatorSimKey: 'demo:sim:gu',
+    poiName: '洱海',
+    departIn: -20,
+    maxPeople: 6,
+    note: '环湖两天，租车已谈好；住双廊，日出在挖色看。',
+    gatherPlace: '双廊古镇北门',
+    budget: 900,
+    actualCost: 1460,
+    memberSimKeys: ['demo:sim:gu', 'demo:sim:liu', 'demo:sim:han', 'demo:sim:chen'],
+    linkedGuideTitle: '洱海环湖拍照路线：三个日出机位',
+    reviews: [
+      { reviewerSimKey: 'demo:sim:liu', rating: 'good' },
+      { reviewerSimKey: 'demo:sim:han', rating: 'good' },
+      { reviewerSimKey: 'demo:sim:chen', rating: 'good' },
+    ],
+    expenses: [
+      { title: '洱海骑行租车', amount: 240, payerSimKey: 'demo:sim:gu', splitType: 'all' },
+      { title: '双廊民宿两晚', amount: 900, payerSimKey: 'demo:sim:liu', splitType: 'all' },
+      {
+        title: '酸汤鱼晚饭',
+        amount: 320,
+        payerSimKey: 'demo:sim:han',
+        splitType: 'custom',
+        memberSimKeys: ['demo:sim:gu', 'demo:sim:liu', 'demo:sim:han'],
+      },
+    ],
+    checklist: [
+      { name: '身份证', category: '证件财物', checked: true },
+      { name: '防晒霜', category: '衣物', checked: true },
+      { name: '充电宝', category: '电子设备', checked: true },
+      { name: '常用药', category: '药品', checked: false },
+    ],
+    chat: [
+      { simKey: 'demo:sim:gu', content: '明天 8:00 双廊北门集合，租车行我已经谈好 4 辆。' },
+      { simKey: 'demo:sim:liu', content: '日出机位在挖色，我 6:30 先去踩点。' },
+      { simKey: 'demo:sim:han', content: '民宿老板说晚上有篝火，回来早就一起。' },
+      { simKey: 'demo:sim:chen', content: '我带了两包暖宝宝，湖边晚上冷。' },
+      { simKey: 'demo:sim:gu', content: '照片我传到群相册了，取景地都标了。' },
+      { simKey: 'demo:sim:liu', content: '这次日出没白等，下次去沙溪。' },
+      { simKey: 'ai', content: '📋 群聊小结：环湖 120km 分两天骑，D1 双廊—挖色—小普陀，D2 喜洲—才村—大理古城。' },
+      { simKey: 'ai', content: '💰 账单已汇总：租车 240 + 民宿 900 + 晚饭 320，总 1460 元，人均约 487 元。' },
+    ],
+  },
+  {
+    title: '洪崖洞夜景 · 山城步道美食局',
+    creatorSimKey: 'demo:sim:han',
+    poiName: '洪崖洞',
+    departIn: -35,
+    maxPeople: 4,
+    note: '先吃火锅再看夜景，桥上看洪崖洞全景，最后山城步道走回较场口。',
+    gatherPlace: '洪崖洞沧白路入口',
+    budget: 500,
+    actualCost: 420,
+    memberSimKeys: ['demo:sim:han', 'demo:sim:zhao', 'demo'],
+    linkedGuideTitle: '洪崖洞夜景与山城步道（本地人版）',
+    reviews: [
+      { reviewerSimKey: 'demo:sim:zhao', rating: 'good' },
+      { reviewerSimKey: 'demo', rating: 'good' },
+    ],
+    expenses: [
+      { title: '火锅晚饭', amount: 360, payerSimKey: 'demo:sim:han', splitType: 'all' },
+      { title: '长江索道门票', amount: 60, payerSimKey: 'demo:sim:zhao', splitType: 'all' },
+    ],
+    checklist: [
+      { name: '身份证', category: '证件财物', checked: true },
+      { name: '充电宝', category: '电子设备', checked: true },
+      { name: '肠胃药', category: '药品', checked: true },
+      { name: '薄外套', category: '衣物', checked: false },
+    ],
+    chat: [
+      { simKey: 'demo:sim:han', content: '晚上 7 点沧白路入口见，先吃火锅再上去看夜景。' },
+      { simKey: 'demo:sim:zhao', content: '我把小吃清单发群里了，酸辣粉必吃。' },
+      { simKey: 'demo', content: '第一次来重庆，导航看得我头晕哈哈。' },
+      { simKey: 'demo:sim:han', content: '跟着我走，山城步道比导航靠谱。' },
+      { simKey: 'demo:sim:zhao', content: '索道排队 40 分钟，下次坐轻轨。' },
+      { simKey: 'demo', content: '夜景真的值，照片我发群里了。' },
+      { simKey: 'ai', content: '📋 群聊小结：19:00 洪崖洞沧白路入口集合；火锅—洪崖洞夜景—千厮门大桥机位。' },
+      { simKey: 'ai', content: '💰 账单：火锅 360 + 长江索道 60，共 420 元，人均 140 元。' },
+    ],
+  },
+  {
+    title: '苏州拙政园 · 平江路慢行',
+    creatorSimKey: 'demo:sim:sun',
+    poiName: '拙政园',
+    departIn: -50,
+    maxPeople: 5,
+    note: '上午逛拙政园，下午平江路听评弹，节奏很慢。',
+    gatherPlace: '拙政园东门',
+    budget: 600,
+    actualCost: 330,
+    memberSimKeys: ['demo:sim:sun', 'demo:sim:wang', 'demo:sim:gu'],
+    linkedGuideTitle: '苏州两日：拙政园与平江路的慢行路线',
+    reviews: [
+      { reviewerSimKey: 'demo:sim:wang', rating: 'good' },
+      { reviewerSimKey: 'demo:sim:gu', rating: 'bad' },
+    ],
+    expenses: [
+      { title: '拙政园门票', amount: 210, payerSimKey: 'demo:sim:sun', splitType: 'all' },
+      {
+        title: '平江路评弹',
+        amount: 120,
+        payerSimKey: 'demo:sim:wang',
+        splitType: 'custom',
+        memberSimKeys: ['demo:sim:sun', 'demo:sim:wang'],
+      },
+    ],
+    checklist: [
+      { name: '身份证', category: '证件财物', checked: true },
+      { name: '雨伞', category: '其他', checked: true },
+      { name: '舒适的鞋', category: '衣物', checked: true },
+    ],
+    chat: [
+      { simKey: 'demo:sim:sun', content: '9 点拙政园东门集合，票我买好了。' },
+      { simKey: 'demo:sim:wang', content: '平江路那家评弹馆 14:00 有场，要提前占座。' },
+      { simKey: 'demo:sim:gu', content: '我从苏州园区过来，地铁 4 号线直达。' },
+      { simKey: 'demo:sim:sun', content: '园里人多，早点进园拍空镜。' },
+      { simKey: 'demo:sim:gu', content: '下次可以加个苏州博物馆。' },
+      { simKey: 'ai', content: '📋 群聊小结：拙政园 2 小时 + 平江路慢行；14:00 评弹，建议提前 20 分钟到。' },
+      { simKey: 'ai', content: '💰 账单：门票 210 + 评弹 120，共 330 元，人均 110 元。' },
+    ],
+  },
+  {
+    title: '青岛栈桥两日 · 海边慢行',
+    creatorSimKey: 'demo:sim:liu',
+    poiName: '栈桥',
+    departIn: 10,
+    maxPeople: 4,
+    note: '栈桥看日出，八大关看秋色，节奏慢，适合拍照。',
+    gatherPlace: '栈桥回澜阁',
+    budget: 700,
+    memberSimKeys: ['demo:sim:liu', 'demo:sim:gu', 'demo:sim:han'],
+    linkedGuideTitle: '青岛两日：栈桥日出与八大关秋色',
+    chat: [
+      { simKey: 'demo:sim:liu', content: '下周六 8:30 栈桥回澜阁集合，看日出的话再早点。' },
+      { simKey: 'demo:sim:gu', content: '我带骑行装备，沿海边骑到八大关。' },
+      { simKey: 'demo:sim:han', content: '青岛啤酒博物馆要预约吗？' },
+      { simKey: 'ai', content: '📋 群聊小结：栈桥—八大关—五四广场；日出 6:10 左右，建议 5:40 到海边。' },
+      { simKey: 'ai', content: '💡 提示：海边风大，带外套；啤酒博物馆可现场预约。' },
     ],
   },
 ];
 
-/** 精选数据落库（幂等）：返回本次新增/顺延的数量 */
+/** 确保 AI 助手系统账号存在（群聊 is_ai 消息发送者），返回用户 id */
+async function ensureAssistantUserId(): Promise<number | null> {
+  const client = getSupabaseClient();
+  const { data } = await client
+    .from('users')
+    .select('id')
+    .eq('openid', 'system:ai-assistant')
+    .maybeSingle<{ id: number }>();
+  if (data) return data.id;
+  const { data: created, error } = await client
+    .from('users')
+    .insert({ openid: 'system:ai-assistant', nickname: 'AI旅行助手', avatar_url: null })
+    .select('id')
+    .single<{ id: number }>();
+  if (!error) return created.id;
+  if ((error as { code?: string }).code === '23505') {
+    const { data: again } = await client
+      .from('users')
+      .select('id')
+      .eq('openid', 'system:ai-assistant')
+      .maybeSingle<{ id: number }>();
+    return again?.id ?? null;
+  }
+  return null;
+}
+
+/**
+ * 精选数据落库（幂等）：攻略 / 旅行 / 群聊（含 AI 消息）/ AA 账单 / 物品清单 / 评价 / 点赞 / 收藏 / 通知
+ *
+ * 返回本次新增数量（已存在的按标题/唯一键跳过）。
+ */
 async function seedShowcaseData(
   demoUser: SessionUser,
   sims: Array<{ user: SessionUser; sim: SimUserDef }>,
 ): Promise<{ guides: number; trips: number; total: number }> {
   const client = getSupabaseClient();
   const simByKey = new Map(sims.map((s) => [s.sim.key, s] as const));
+  const assistantId = await ensureAssistantUserId();
   const nicknameByUser = new Map<number, string>();
   nicknameByUser.set(demoUser.id, DEMO_NICKNAME);
   for (const s of sims) nicknameByUser.set(s.user.id, s.sim.nickname);
+  if (assistantId != null) nicknameByUser.set(assistantId, 'AI旅行助手');
 
-  const resolveUser = (key: string): SessionUser | null => {
-    if (key === 'demo') return demoUser;
-    return simByKey.get(key)?.user ?? null;
+  const userIdByKey = (key: string): number | null => {
+    if (key === 'demo') return demoUser.id;
+    if (key === 'ai') return assistantId;
+    return simByKey.get(key)?.user.id ?? null;
   };
 
-  const poiNames = Array.from(new Set([...SHOWCASE_GUIDES.map((g) => g.poiName), ...SHOWCASE_TRIPS.map((t) => t.poiName)]));
+  // ---------- 景点 ----------
+  const poiNames = Array.from(
+    new Set([...SHOWCASE_GUIDES.map((g) => g.poiName), ...SHOWCASE_TRIPS.map((t) => t.poiName)]),
+  );
   const { data: poiRows } = await client.from('pois').select('id,name,city,lat,lng').in('name', poiNames);
   const poiByName = new Map<string, PoiSeed>();
   for (const p of (poiRows ?? []) as PoiSeed[]) {
     if (!poiByName.has(p.name)) poiByName.set(p.name, p);
   }
 
-  // ---------- 精选攻略：按 (user_id, title) 幂等 ----------
+  // ---------- 攻略：按 (user_id, title) 幂等 ----------
   const authorIds = Array.from(new Set(sims.map((s) => s.user.id)));
   const { data: existingGuideRows } = await client.from('guides').select('user_id,title').in('user_id', authorIds);
   const existingGuideKeys = new Set(
@@ -406,7 +754,7 @@ async function seedShowcaseData(
       travel_date: chinaDateAfter(def.travelIn),
       days: def.days,
       budget: def.budget,
-      is_public: true,
+      is_public: def.isPublic ?? true,
       status: 'active',
     });
   }
@@ -417,43 +765,52 @@ async function seedShowcaseData(
     guidesAdded = (data ?? []).length;
   }
 
-  // ---------- 精选旅行：按 (creator_id, title) 幂等 + 唯一键 (poi_id, depart_date, creator_id) 容错 ----------
+  // 攻略标题 → id（含历史已存在数据，供旅行关联攻略与评价）
+  const { data: guideIdRows } = await client
+    .from('guides')
+    .select('id,title')
+    .in('title', SHOWCASE_GUIDES.map((g) => g.title));
+  const guideIdByTitle = new Map<string, number>();
+  for (const r of (guideIdRows ?? []) as Array<{ id: number; title: string }>) {
+    if (r.title) guideIdByTitle.set(r.title, r.id);
+  }
+
+  // ---------- 旅行：按 (creator_id, title) 幂等 + 唯一键 (poi_id, depart_date, creator_id) 容错 ----------
   const today = chinaDateAfter(0);
   const tripTitles = SHOWCASE_TRIPS.map((t) => t.title);
-  const { data: existingTripRows } = await client
-    .from('trips')
-    .select('id,creator_id,title,depart_date')
-    .in('title', tripTitles);
+  const { data: existingTripRows } = await client.from('trips').select('id,creator_id,title,depart_date').in('title', tripTitles);
   const existingTripByKey = new Map<string, { id: number; depart_date: string }>();
-  for (const r of (existingTripRows ?? []) as Array<{ id: number; creator_id: number | null; title: string | null; depart_date: string }>) {
+  for (const r of (existingTripRows ?? []) as Array<{
+    id: number;
+    creator_id: number | null;
+    title: string | null;
+    depart_date: string;
+  }>) {
     if (r.title == null || r.creator_id == null) continue;
     existingTripByKey.set(`${r.creator_id}|${r.title}`, { id: r.id, depart_date: r.depart_date });
   }
 
   let tripsAdded = 0;
   let chatAdded = 0;
+
   for (const def of SHOWCASE_TRIPS) {
     const poi = poiByName.get(def.poiName);
     const creator = simByKey.get(def.creatorSimKey)?.user;
     if (!poi || !creator) continue;
-    const memberUsers = def.memberSimKeys
-      .map((k) => resolveUser(k))
-      .filter((u): u is SessionUser => u != null);
-    if (memberUsers.length === 0) continue;
+    const memberIds = Array.from(
+      new Set(def.memberSimKeys.map((k) => userIdByKey(k)).filter((v): v is number => v != null)),
+    );
+    if (memberIds.length === 0) continue;
 
     const departDate = chinaDateAfter(def.departIn);
     const gatherAt = `${departDate}T09:00:00+08:00`;
     const key = `${creator.id}|${def.title}`;
     const existing = existingTripByKey.get(key);
+    const guideId = def.linkedGuideTitle ? guideIdByTitle.get(def.linkedGuideTitle) ?? null : null;
     let tripId: number | null = null;
-    let createdNow = false;
 
     if (existing) {
       tripId = existing.id;
-      // 未来行程若已过期，顺延到新的相对日期，避免演示数据随日期推移失效
-      if (def.departIn > 0 && existing.depart_date < today) {
-        await client.from('trips').update({ depart_date: departDate, gather_at: gatherAt }).eq('id', tripId);
-      }
     } else {
       const { data, error } = await client
         .from('trips')
@@ -463,6 +820,7 @@ async function seedShowcaseData(
           creator_name: nicknameByUser.get(creator.id) ?? '发起人',
           creator_contact: '',
           title: def.title,
+          guide_id: guideId,
           depart_date: departDate,
           max_people: def.maxPeople,
           note: def.note,
@@ -472,6 +830,7 @@ async function seedShowcaseData(
           gather_lng: poi.lng,
           gather_at: gatherAt,
           budget: def.budget,
+          actual_cost: def.actualCost ?? null,
         })
         .select('id')
         .single<{ id: number }>();
@@ -489,42 +848,245 @@ async function seedShowcaseData(
         tripId = dup.id;
       } else {
         tripId = data.id;
-        createdNow = true;
         tripsAdded += 1;
       }
     }
-
     if (tripId == null) continue;
 
-    // 参与者幂等补齐（trip_id, user_id 唯一）
-    await client
-      .from('trip_participants')
-      .upsert(
-        memberUsers.map((u) => ({
-          trip_id: tripId,
-          user_id: u.id,
-          name: nicknameByUser.get(u.id) ?? '参与者',
-          contact: '',
-        })),
-        { onConflict: 'trip_id,user_id', ignoreDuplicates: true },
-      );
+    // 已存在行程的增量修正：未来行程过期则顺延；补关联攻略与实际花费
+    const patch: Record<string, unknown> = {};
+    if (existing && def.departIn > 0 && existing.depart_date < today) {
+      patch.depart_date = departDate;
+      patch.gather_at = gatherAt;
+    }
+    if (guideId != null) patch.guide_id = guideId;
+    if (def.actualCost != null) patch.actual_cost = def.actualCost;
+    if (Object.keys(patch).length > 0) await client.from('trips').update(patch).eq('id', tripId);
 
-    // 群聊只在新建时写入，避免重复登录反复插入
-    if (createdNow && def.chat.length > 0) {
-      const chatRows = def.chat
-        .map((line) => {
-          const u = resolveUser(line.simKey);
-          return u ? { trip_id: tripId as number, user_id: u.id, content: line.content } : null;
-        })
-        .filter((r): r is { trip_id: number; user_id: number; content: string } => r != null);
-      if (chatRows.length > 0) {
-        const { error: chatErr } = await client.from('chat_messages').insert(chatRows);
-        if (!chatErr) chatAdded += chatRows.length;
+    // 参与者幂等补齐（trip_id, user_id 唯一）
+    await client.from('trip_participants').upsert(
+      memberIds.map((uid) => ({
+        trip_id: tripId as number,
+        user_id: uid,
+        name: nicknameByUser.get(uid) ?? '参与者',
+        contact: '',
+      })),
+      { onConflict: 'trip_id,user_id', ignoreDuplicates: true },
+    );
+
+    // 群聊按 (user_id, content) 幂等补齐：老行程也能补上新增/AI 消息，重复登录不会重复插入
+    const { data: msgRows } = await client.from('chat_messages').select('user_id,content').eq('trip_id', tripId);
+    const existingMsgKeys = new Set(
+      ((msgRows ?? []) as Array<{ user_id: number; content: string }>).map((m) => `${m.user_id}|${m.content}`),
+    );
+    const chatRows = def.chat
+      .map((line) => {
+        const uid = userIdByKey(line.simKey);
+        if (uid == null || existingMsgKeys.has(`${uid}|${line.content}`)) return null;
+        return { trip_id: tripId as number, user_id: uid, content: line.content };
+      })
+      .filter((r): r is { trip_id: number; user_id: number; content: string } => r != null);
+    if (chatRows.length > 0) {
+      const { error: chatErr } = await client.from('chat_messages').insert(chatRows);
+      if (!chatErr) chatAdded += chatRows.length;
+    }
+
+    // AA 账单（主要给已结束行程的「旅行回忆/工具箱」用）
+    for (const exp of def.expenses ?? []) {
+      const payerId = userIdByKey(exp.payerSimKey);
+      if (payerId == null) continue;
+      const { data: existingExp } = await client
+        .from('trip_expenses')
+        .select('id')
+        .eq('trip_id', tripId)
+        .eq('title', exp.title)
+        .maybeSingle<{ id: number }>();
+      let expenseId = existingExp?.id ?? null;
+      if (expenseId == null) {
+        const { data, error } = await client
+          .from('trip_expenses')
+          .insert({
+            trip_id: tripId,
+            title: exp.title,
+            amount: exp.amount,
+            payer_id: payerId,
+            payer_name: nicknameByUser.get(payerId) ?? '付款人',
+            split_type: exp.splitType,
+            creator_id: creator.id,
+          })
+          .select('id')
+          .single<{ id: number }>();
+        if (error) continue;
+        expenseId = data.id;
+      }
+      if (exp.splitType === 'custom' && exp.memberSimKeys && exp.memberSimKeys.length > 0) {
+        const splitIds = Array.from(
+          new Set(exp.memberSimKeys.map((k) => userIdByKey(k)).filter((v): v is number => v != null)),
+        );
+        // 注意：实际库表只有 (expense_id, user_id) 两列（init.sql 的复合主键），
+        // 与 drizzle schema 中的 id/trip_id 列不一致，写库时不要带 trip_id。
+        const { error: memberErr } = await client
+          .from('trip_expense_members')
+          .upsert(
+            splitIds.map((uid) => ({ expense_id: expenseId as number, user_id: uid })),
+            { onConflict: 'expense_id,user_id', ignoreDuplicates: true },
+          );
+        if (memberErr) {
+          console.error('[demo] 账单分摊成员写入失败', { tripId, expenseId, error: memberErr });
+        }
+      }
+    }
+
+    // 共享物品清单（trip_id, name 唯一）
+    if ((def.checklist ?? []).length > 0) {
+      await client.from('trip_checklist_items').upsert(
+        (def.checklist ?? []).map((item) => ({
+          trip_id: tripId as number,
+          name: item.name,
+          category: item.category,
+          checked: item.checked ?? false,
+          source: 'custom',
+          creator_id: creator.id,
+        })),
+        { onConflict: 'trip_id,name', ignoreDuplicates: true },
+      );
+    }
+
+    // 评价（仅已结束行程；唯一键 guide_id + trip_id + reviewer_id，可安全重跑）
+    if (def.departIn < 0 && guideId != null) {
+      for (const rv of def.reviews ?? []) {
+        const reviewerId = userIdByKey(rv.reviewerSimKey);
+        if (reviewerId == null || reviewerId === creator.id) continue;
+        await client.from('guide_reviews').upsert(
+          { guide_id: guideId, trip_id: tripId, reviewer_id: reviewerId, rating: rv.rating },
+          { onConflict: 'guide_id,trip_id,reviewer_id' },
+        );
       }
     }
   }
 
-  return { guides: guidesAdded, trips: tripsAdded, total: guidesAdded + tripsAdded + chatAdded };
+  // ---------- 评价联动：攻略 score 与发起人积分（按事实重算，可重复执行） ----------
+  const reviewedGuideIds = new Set<number>();
+  const creatorPoints = new Map<number, number>();
+  for (const def of SHOWCASE_TRIPS) {
+    if (def.departIn >= 0 || !def.reviews || !def.linkedGuideTitle) continue;
+    const guideId = guideIdByTitle.get(def.linkedGuideTitle);
+    const creator = simByKey.get(def.creatorSimKey)?.user;
+    if (guideId == null || !creator) continue;
+    reviewedGuideIds.add(guideId);
+    let delta = 0;
+    for (const rv of def.reviews) delta += REVIEW_SCORES[rv.rating] ?? 0;
+    creatorPoints.set(creator.id, delta);
+  }
+  for (const guideId of reviewedGuideIds) {
+    const { data: ratingRows } = await client.from('guide_reviews').select('rating').eq('guide_id', guideId);
+    const score = ((ratingRows ?? []) as Array<{ rating: string }>).reduce(
+      (sum, r) => sum + (REVIEW_SCORES[r.rating as keyof typeof REVIEW_SCORES] ?? 0),
+      0,
+    );
+    await client.from('guides').update({ score }).eq('id', guideId);
+  }
+  for (const [creatorId, points] of creatorPoints) {
+    await client.from('users').update({ points }).eq('id', creatorId);
+  }
+
+  // ---------- 点赞：每条精选攻略补 3 个赞（幂等 upsert + 按事实重算计数） ----------
+  let likesAdded = 0;
+  const likerIds = sims.slice(0, 3).map((s) => s.user.id);
+  for (const gid of new Set(guideIdByTitle.values())) {
+    if (likerIds.length > 0) {
+      const { data: likeRows } = await client
+        .from('guide_likes')
+        .upsert(
+          likerIds.map((uid) => ({ guide_id: gid, user_id: uid })),
+          { onConflict: 'guide_id,user_id', ignoreDuplicates: true },
+        )
+        .select('id');
+      likesAdded += (likeRows ?? []).length;
+    }
+    const { count } = await client.from('guide_likes').select('id', { count: 'exact', head: true }).eq('guide_id', gid);
+    await client.from('guides').update({ like_count: count ?? 0 }).eq('id', gid);
+  }
+
+  // ---------- 收藏：演示账号收藏几个目的地（user_id + poi_id 唯一） ----------
+  let favoritesAdded = 0;
+  const favPoiIds = Array.from(
+    new Set(
+      ['西湖风景名胜区', '洱海', '西安城墙', '丽江古城', '洪崖洞', '栈桥']
+        .map((n) => poiByName.get(n)?.id)
+        .filter((v): v is number => v != null),
+    ),
+  );
+  if (favPoiIds.length > 0) {
+    const { data: favRows } = await client
+      .from('favorites')
+      .upsert(
+        favPoiIds.map((pid) => ({ user_id: demoUser.id, poi_id: pid })),
+        { onConflict: 'user_id,poi_id', ignoreDuplicates: true },
+      )
+      .select('id');
+    favoritesAdded = (favRows ?? []).length;
+  }
+
+  // ---------- 通知：演示账号的攻略互动 + 欢迎（按 type + title 幂等） ----------
+  let notificationsAdded = 0;
+  const { data: demoGuideRows } = await client
+    .from('guides')
+    .select('id,title')
+    .eq('user_id', demoUser.id)
+    .order('id', { ascending: true })
+    .limit(2);
+  const demoGuides = (demoGuideRows ?? []) as Array<{ id: number; title: string }>;
+  const notifyDefs: Array<{ type: string; title: string; body: string; link: string | null; actor_name: string | null }> = [];
+  if (demoGuides[0]) {
+    notifyDefs.push({
+      type: 'guide_review',
+      title: '收到一条攻略评价',
+      body: `陈晨评价了《${demoGuides[0].title}》：好评 +10`,
+      link: `?guide=${demoGuides[0].id}`,
+      actor_name: '陈晨',
+    });
+  }
+  if (demoGuides[1]) {
+    notifyDefs.push({
+      type: 'guide_like',
+      title: '有人点赞了你的攻略',
+      body: `韩雪点赞了《${demoGuides[1].title}》`,
+      link: `?guide=${demoGuides[1].id}`,
+      actor_name: '韩雪',
+    });
+  }
+  notifyDefs.push({
+    type: 'admin',
+    title: '演示数据已就绪',
+    body: '攻略广场、约伴广场、群聊和旅行回忆都有内容了，随便逛逛～',
+    link: null,
+    actor_name: null,
+  });
+  const { data: existingNotifyRows } = await client.from('notifications').select('type,title').eq('user_id', demoUser.id);
+  const existingNotifyKeys = new Set(
+    ((existingNotifyRows ?? []) as Array<{ type: string; title: string }>).map((n) => `${n.type}|${n.title}`),
+  );
+  const notifyRows = notifyDefs
+    .filter((n) => !existingNotifyKeys.has(`${n.type}|${n.title}`))
+    .map((n) => ({
+      user_id: demoUser.id,
+      type: n.type,
+      title: n.title,
+      body: n.body,
+      link: n.link,
+      actor_name: n.actor_name,
+    }));
+  if (notifyRows.length > 0) {
+    const { data: insertedNotify } = await client.from('notifications').insert(notifyRows).select('id');
+    notificationsAdded = (insertedNotify ?? []).length;
+  }
+
+  return {
+    guides: guidesAdded,
+    trips: tripsAdded,
+    total: guidesAdded + tripsAdded + chatAdded + likesAdded + favoritesAdded + notificationsAdded,
+  };
 }
 
 /** 确保所有模拟用户存在（幂等） */
