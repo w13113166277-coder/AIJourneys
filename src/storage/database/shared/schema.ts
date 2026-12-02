@@ -1,4 +1,4 @@
-import { pgTable, serial, timestamp, varchar, text, date, integer, numeric, boolean, uniqueIndex, index } from "drizzle-orm/pg-core"
+import { pgTable, serial, timestamp, varchar, text, date, integer, numeric, boolean, jsonb, primaryKey, uniqueIndex, index } from "drizzle-orm/pg-core"
 
 export const healthCheck = pgTable("health_check", {
   id: serial().notNull(),
@@ -451,15 +451,13 @@ export const tripExpenses = pgTable(
 export const tripExpenseMembers = pgTable(
   "trip_expense_members",
   {
-    id: serial().primaryKey(),
     expense_id: integer("expense_id").notNull().references(() => tripExpenses.id, { onDelete: "cascade" }),
-    trip_id: integer("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
     user_id: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-    created_at: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
   },
   (table) => [
-    uniqueIndex("trip_expense_members_expense_user_idx").on(table.expense_id, table.user_id),
-    index("trip_expense_members_trip_id_idx").on(table.trip_id),
+    // 与 database/init.sql 保持一致：复合主键 (expense_id, user_id)，无 id/trip_id/created_at 列
+    primaryKey({ columns: [table.expense_id, table.user_id] }),
+    index("trip_expense_members_user_id_idx").on(table.user_id),
   ]
 );
 
@@ -484,4 +482,23 @@ export const tripChecklistItems = pgTable(
     // 同一旅行下同名物品唯一：配合 upsert(ignoreDuplicates) 防止并发初始化产生重复项
     uniqueIndex("trip_checklist_items_trip_name_idx").on(table.trip_id, table.name),
   ]
+);
+
+/**
+ * 旅行回忆录表：行程结束后 AI 生成、参与者可保存的图文回忆
+ * 每个旅行仅保留一份（trip_id 唯一），重新生成后可覆盖保存；stats 保存生成时的数据快照
+ */
+export const tripMemories = pgTable(
+  "trip_memories",
+  {
+    id: serial().primaryKey(),
+    trip_id: integer("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
+    title: varchar("title", { length: 200 }).notNull(),
+    markdown: text("markdown").notNull(),
+    stats: jsonb("stats"),
+    saved_by: integer("saved_by").references(() => users.id, { onDelete: "set null" }),
+    created_at: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    updated_at: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("trip_memories_trip_id_key").on(table.trip_id)]
 );

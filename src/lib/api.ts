@@ -880,6 +880,30 @@ export function generateTripMemory(tripId: number): Promise<TripMemoryResult> {
   return request(`/api/trips/${tripId}/memory`, { method: "POST", body: JSON.stringify({}) });
 }
 
+/** 已保存的回忆录（每个旅行一份，重复保存覆盖） */
+export interface SavedTripMemory {
+  trip_id: number;
+  title: string;
+  markdown: string;
+  stats: TripMemoryStats | null;
+  saved_by: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** 读取已保存的回忆录（未保存返回 null） */
+export function fetchTripMemory(tripId: number): Promise<{ memory: SavedTripMemory | null }> {
+  return request(`/api/trips/${tripId}/memory`);
+}
+
+/** 保存/覆盖回忆录（仅参与者；行程结束后才可保存） */
+export function saveTripMemory(
+  tripId: number,
+  payload: { title: string; markdown: string; stats?: TripMemoryStats | null },
+): Promise<{ memory: SavedTripMemory }> {
+  return request(`/api/trips/${tripId}/memory`, { method: "PUT", body: JSON.stringify(payload) });
+}
+
 /* ------------------------------- 收藏 ------------------------------- */
 
 export function fetchMyFavorites(origin: LatLng | null): Promise<{ items: PoiCard[]; ids: number[] }> {

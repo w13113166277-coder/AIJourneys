@@ -308,6 +308,18 @@ CREATE INDEX IF NOT EXISTS trip_checklist_items_trip_id_idx ON trip_checklist_it
 -- 同一旅行下同名物品唯一：配合 upsert(ignoreDuplicates) 防止并发初始化产生重复项
 CREATE UNIQUE INDEX IF NOT EXISTS trip_checklist_items_trip_name_idx ON trip_checklist_items (trip_id, name);
 
+-- ---------- 旅行回忆录（行程结束后 AI 生成、可保存；每个旅行保留最近保存的一份） ----------
+CREATE TABLE IF NOT EXISTS trip_memories (
+  id         serial PRIMARY KEY,
+  trip_id    integer      NOT NULL UNIQUE REFERENCES trips(id) ON DELETE CASCADE,
+  title      varchar(200) NOT NULL,
+  markdown   text         NOT NULL,
+  stats      jsonb,
+  saved_by   integer      REFERENCES users(id) ON DELETE SET NULL,
+  created_at timestamptz  NOT NULL DEFAULT now(),
+  updated_at timestamptz  NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS admin_sessions (
   id         serial PRIMARY KEY,
   token_hash varchar(64) NOT NULL,
