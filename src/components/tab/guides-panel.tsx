@@ -94,12 +94,16 @@ function GuideCard(props: { guide: GuideSummary; mine?: boolean; onOpen: (g: Gui
 
 export function GuidesPanel(props: {
   user: CurrentUser | null;
+  /** 用户当前定位/浏览的城市：作为攻略广场的默认筛选城市 */
+  city?: string | null;
   onOpenGuide: (guide: GuideSummary) => void;
   onRequireLogin: () => void;
 }) {
   const [sub, setSub] = useState<'recommended' | 'mine'>('recommended');
   const [sort, setSort] = useState<'score' | 'likes' | 'latest'>('score');
-  const [filters, setFilters] = useState<GuideFilters>({ city: null, days: null, source: null });
+  const [filters, setFilters] = useState<GuideFilters>({ city: props.city?.trim() || null, days: null, source: null });
+  /** 用户手动改过城市筛选后，定位城市的变化不再覆盖用户选择 */
+  const cityTouched = useRef(false);
   const [cities, setCities] = useState<string[]>([]);
   const [filterOpen, setFilterOpen] = useState(false);
   const [items, setItems] = useState<GuideSummary[]>([]);
@@ -141,11 +145,20 @@ export function GuidesPanel(props: {
   if (filters.source) activeFilters.push({ key: 'source', label: filters.source === 'ai' ? 'AI 生成' : '自己写' });
 
   const clearFilter = (key: keyof GuideFilters): void => {
+    if (key === 'city') cityTouched.current = true;
     setFilters((prev) => ({ ...prev, [key]: null }));
   };
   const resetFilters = (): void => {
+    cityTouched.current = true;
     setFilters({ city: null, days: null, source: null });
   };
+
+  // 定位城市异步到达 / 用户切换浏览城市：默认跟随（手动选过城市后不再覆盖）
+  useEffect(() => {
+    if (cityTouched.current) return;
+    const next = props.city?.trim() || null;
+    setFilters((prev) => (prev.city === next ? prev : { ...prev, city: next }));
+  }, [props.city]);
 
   useEffect(() => {
     void loadRecommended(1, true);
@@ -360,7 +373,13 @@ export function GuidesPanel(props: {
         onClose={() => setFilterOpen(false)}
         title="筛选攻略"
         groups={[
-          { key: 'city', title: '城市', options: cities.map((c) => ({ value: c, label: c })) },
+          {
+            key: 'city',
+            title: '城市',
+            options: cities.map((c) => ({ value: c, label: c })),
+            allowCustom: true,
+            customPlaceholder: '输入城市名，如 苏州',
+          },
           {
             key: 'days',
             title: '天数',
@@ -381,13 +400,14 @@ export function GuidesPanel(props: {
           },
         ]}
         value={{ city: filters.city, days: filters.days ? String(filters.days) : null, source: filters.source }}
-        onApply={(next) =>
+        onApply={(next) => {
+          if ((next.city || null) !== filters.city) cityTouched.current = true;
           setFilters({
             city: next.city || null,
             days: (next.days as GuideFilters['days']) || null,
             source: (next.source as GuideSource) || null,
-          })
-        }
+          });
+        }}
       />
       <InspirationSheet
         open={inspirationOpen}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, Clock, List, MapPin, ScrollText, SlidersHorizontal, Users, X } from 'lucide-react';
 import { Star } from 'lucide-react';
 import { toast } from 'sonner';
@@ -138,6 +138,8 @@ export function TripsPanel(props: {
   refreshKey?: number;
   /** 首页「找同游」跳转信号：变化时切到约伴广场 */
   plazaSignal?: number;
+  /** 用户当前定位/浏览的城市：作为约伴广场的默认筛选城市 */
+  city?: string | null;
 }) {
   const [mode, setMode] = useState<PanelMode>('mine');
   const [trips, setTrips] = useState<MyTripItem[]>([]);
@@ -150,7 +152,14 @@ export function TripsPanel(props: {
   const [plaza, setPlaza] = useState<OpenTripItem[]>([]);
   const [plazaLoading, setPlazaLoading] = useState(true);
   const [plazaError, setPlazaError] = useState(false);
-  const [plazaFilters, setPlazaFilters] = useState<PlazaFilters>({ city: null, within: null, budgetMax: null, minSeats: null });
+  const [plazaFilters, setPlazaFilters] = useState<PlazaFilters>({
+    city: props.city?.trim() || null,
+    within: null,
+    budgetMax: null,
+    minSeats: null,
+  });
+  /** 用户手动改过城市筛选后，定位城市的变化不再覆盖用户选择 */
+  const cityTouched = useRef(false);
   const [plazaSort, setPlazaSort] = useState<PlazaSort>('date');
   const [plazaCities, setPlazaCities] = useState<string[]>([]);
   const [plazaFilterOpen, setPlazaFilterOpen] = useState(false);
@@ -178,6 +187,13 @@ export function TripsPanel(props: {
     if (props.plazaSignal) setMode('plaza');
   }, [props.plazaSignal]);
 
+  // 定位城市异步到达 / 用户切换浏览城市：默认跟随（手动选过城市后不再覆盖）
+  useEffect(() => {
+    if (cityTouched.current) return;
+    const next = props.city?.trim() || null;
+    setPlazaFilters((prev) => (prev.city === next ? prev : { ...prev, city: next }));
+  }, [props.city]);
+
   // 已生效的广场筛选条件（服务端筛选后用于展示可清除的 chips）
   const plazaActiveFilters: Array<{ key: keyof PlazaFilters; label: string }> = [];
   if (plazaFilters.city) plazaActiveFilters.push({ key: 'city', label: plazaFilters.city });
@@ -188,9 +204,11 @@ export function TripsPanel(props: {
     plazaActiveFilters.push({ key: 'minSeats', label: `剩余 ≥ ${plazaFilters.minSeats} 席` });
 
   const clearPlazaFilter = (key: keyof PlazaFilters): void => {
+    if (key === 'city') cityTouched.current = true;
     setPlazaFilters((prev) => ({ ...prev, [key]: null }));
   };
   const resetPlazaFilters = (): void => {
+    cityTouched.current = true;
     setPlazaFilters({ city: null, within: null, budgetMax: null, minSeats: null });
   };
 
@@ -495,7 +513,13 @@ export function TripsPanel(props: {
         onClose={() => setPlazaFilterOpen(false)}
         title="筛选约伴"
         groups={[
-          { key: 'city', title: '城市', options: plazaCities.map((c) => ({ value: c, label: c })) },
+          {
+            key: 'city',
+            title: '城市',
+            options: plazaCities.map((c) => ({ value: c, label: c })),
+            allowCustom: true,
+            customPlaceholder: '输入城市名，如 苏州',
+          },
           {
             key: 'within',
             title: '出发时段',
@@ -529,14 +553,15 @@ export function TripsPanel(props: {
           budgetMax: plazaFilters.budgetMax != null ? String(plazaFilters.budgetMax) : null,
           minSeats: plazaFilters.minSeats != null ? String(plazaFilters.minSeats) : null,
         }}
-        onApply={(next) =>
+        onApply={(next) => {
+          if ((next.city || null) !== plazaFilters.city) cityTouched.current = true;
           setPlazaFilters({
             city: next.city || null,
             within: (next.within ? Number(next.within) : null) as 7 | 30 | null,
             budgetMax: next.budgetMax ? Number(next.budgetMax) : null,
             minSeats: next.minSeats ? Number(next.minSeats) : null,
-          })
-        }
+          });
+        }}
       />
       <TripMemorySheet trip={memoryTrip} onClose={() => setMemoryTrip(null)} />
     </div>

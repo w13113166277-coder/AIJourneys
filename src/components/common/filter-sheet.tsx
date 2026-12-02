@@ -14,6 +14,9 @@ export interface FilterGroup {
   key: string;
   title: string;
   options: FilterOption[];
+  /** 允许手动输入不在选项里的值（如城市） */
+  allowCustom?: boolean;
+  customPlaceholder?: string;
 }
 
 interface FilterSheetProps {
@@ -32,12 +35,20 @@ interface FilterSheetProps {
  */
 export function FilterSheet({ open, onClose, title, groups, value, onApply }: FilterSheetProps) {
   const [draft, setDraft] = useState<Record<string, string>>({});
+  const [customInputs, setCustomInputs] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!open) return;
     const next: Record<string, string> = {};
-    for (const g of groups) next[g.key] = value[g.key] ?? '';
+    const inputs: Record<string, string> = {};
+    for (const g of groups) {
+      const v = value[g.key] ?? '';
+      next[g.key] = v;
+      // 已生效的值若不在选项里（手动输入的城市），回填到输入框便于修改
+      inputs[g.key] = v && !g.options.some((o) => o.value === v) ? v : '';
+    }
     setDraft(next);
+    setCustomInputs(inputs);
     // 只在抽屉打开瞬间同步一次外部值；编辑过程中外部变化不应覆盖草稿
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -45,10 +56,19 @@ export function FilterSheet({ open, onClose, title, groups, value, onApply }: Fi
   const toggle = (key: string, v: string): void =>
     setDraft((prev) => ({ ...prev, [key]: prev[key] === v ? '' : v }));
 
+  /** 手动输入的城市名：回车或点「使用」生效 */
+  const commitCustom = (key: string): void => {
+    const v = (customInputs[key] ?? '').trim();
+    if (!v) return;
+    setDraft((prev) => ({ ...prev, [key]: v }));
+    setCustomInputs((prev) => ({ ...prev, [key]: v }));
+  };
+
   const reset = (): void => {
     const empty: Record<string, string> = {};
     for (const g of groups) empty[g.key] = '';
     setDraft(empty);
+    setCustomInputs(empty);
   };
 
   const apply = (): void => {
@@ -64,20 +84,47 @@ export function FilterSheet({ open, onClose, title, groups, value, onApply }: Fi
         {groups.map((g) => (
           <section key={g.key} className="mt-4 first:mt-1">
             <h3 className="text-[12px] font-bold text-ink-soft">{g.title}</h3>
-            {g.options.length === 0 ? (
-              <p className="mt-2 text-[11px] text-ink-soft/70">暂无可选内容</p>
-            ) : (
-              <div className="mt-2 flex flex-wrap gap-2">
-                <FilterChip active={!draft[g.key]} onClick={() => setDraft((prev) => ({ ...prev, [g.key]: '' }))}>
-                  不限
+            <div className="mt-2 flex flex-wrap gap-2">
+              <FilterChip active={!draft[g.key]} onClick={() => setDraft((prev) => ({ ...prev, [g.key]: '' }))}>
+                不限
+              </FilterChip>
+              {draft[g.key] && !g.options.some((o) => o.value === draft[g.key]) && (
+                <FilterChip active onClick={() => setDraft((prev) => ({ ...prev, [g.key]: '' }))}>
+                  {draft[g.key]}
                 </FilterChip>
-                {g.options.map((o) => (
-                  <FilterChip key={o.value} active={draft[g.key] === o.value} onClick={() => toggle(g.key, o.value)}>
-                    {o.label}
-                  </FilterChip>
-                ))}
+              )}
+              {g.options.map((o) => (
+                <FilterChip key={o.value} active={draft[g.key] === o.value} onClick={() => toggle(g.key, o.value)}>
+                  {o.label}
+                </FilterChip>
+              ))}
+            </div>
+            {g.options.length === 0 && !g.allowCustom ? (
+              <p className="mt-2 text-[11px] text-ink-soft/70">暂无可选内容</p>
+            ) : null}
+            {g.allowCustom ? (
+              <div className="mt-2 flex items-center gap-2">
+                <input
+                  value={customInputs[g.key] ?? ''}
+                  onChange={(e) => setCustomInputs((prev) => ({ ...prev, [g.key]: e.target.value }))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      commitCustom(g.key);
+                    }
+                  }}
+                  placeholder={g.customPlaceholder ?? '手动输入'}
+                  className="h-9 min-w-0 flex-1 rounded-full bg-ink/[0.04] px-3 text-[12px] text-ink outline-none placeholder:text-ink-soft/60"
+                />
+                <button
+                  type="button"
+                  onClick={() => commitCustom(g.key)}
+                  className="h-9 shrink-0 rounded-full bg-white px-3 text-[12px] font-bold text-mint-deep ring-1 ring-mint/25 transition active:scale-95"
+                >
+                  使用
+                </button>
               </div>
-            )}
+            ) : null}
           </section>
         ))}
 

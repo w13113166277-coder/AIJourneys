@@ -607,6 +607,7 @@ export function HomeApp() {
         <div className={cn('min-h-0 flex-1', isHome ? 'hidden' : activeTab === 'guides' ? '' : 'hidden')}>
           <GuidesPanel
             user={user}
+            city={activeCity}
             onOpenGuide={(g) => setGuideDetailId(g.id)}
             onRequireLogin={() => setLoginOpen(true)}
           />
@@ -617,6 +618,7 @@ export function HomeApp() {
           <TripsPanel
             refreshKey={guidesRefreshKey}
             user={user}
+            city={activeCity}
             onOpenPoi={openPoiFromPanel}
             onOpenTrip={openTripFromPanel}
             plazaSignal={tripsPlazaSignal}
