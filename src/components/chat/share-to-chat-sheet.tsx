@@ -35,7 +35,7 @@ export function ShareToChatSheet({
     if (!open) return;
     setLoading(true);
     fetchMyTrips()
-      .then((res) => setTrips(res.trips))
+      .then((res) => setTrips(res.trips.filter((t) => t.trip_status === 'upcoming')))
       .catch(() => toast.error('行程加载失败'))
       .finally(() => setLoading(false));
   }, [open]);
@@ -66,7 +66,7 @@ export function ShareToChatSheet({
       ) : trips.length === 0 ? (
         <div className="flex flex-col items-center gap-2 py-10 text-ink-soft">
           <MessagesSquare className="h-8 w-8 opacity-40" />
-          <p className="text-xs">你还没有加入任何旅行，先去发起或加入一个吧</p>
+          <p className="text-xs">还没有进行中的行程，先去发起或加入一个吧</p>
         </div>
       ) : (
         <div className="flex max-h-[46dvh] flex-col gap-2 overflow-y-auto">

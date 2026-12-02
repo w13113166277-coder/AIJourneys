@@ -28,6 +28,7 @@ import { PhotoNarrateSheet } from '@/components/poi/photo-narrate-sheet';
 import { fetchPoiDetail, fetchGuide, sendChatMessage } from '@/lib/api';
 import { getTab, priceLabel, CUSTOM_TAB_KEY, CUSTOM_TAB_LABEL } from '@/lib/poi-categories';
 import { formatDateCN, formatDateTimeCN, formatDistance, type LatLng } from '@/lib/geo';
+import { chinaTodayStr } from '@/lib/date';
 import { buildTripShareUrl, shareLink, shareResultToast, applyShareTitle } from '@/lib/share';
 import { buildTripCardMessage } from '@/lib/chat-cards';
 import { openAmapNavigation } from '@/lib/amap-navigate';
@@ -90,6 +91,8 @@ export function PoiDetailSheet({
   const [narrateOpen, setNarrateOpen] = useState(false);
   /** 当前高亮的旅行卡片 id（分享落地/发起成功），几秒后取消高亮底色 */
   const [activeTripId, setActiveTripId] = useState<number | null>(null);
+  /** 已提示过「目标行程不可加入」的 id（避免同一个链接重复弹 toast） */
+  const notifiedMissingTripRef = useRef<number | null>(null);
   const tripCardRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   /** 简介展开/收起（景区介绍常过长，默认折叠避免遮挡「发起旅行」按钮） */
   const [descExpanded, setDescExpanded] = useState(false);
@@ -129,7 +132,15 @@ export function PoiDetailSheet({
   useEffect(() => {
     if (!open || !highlightTripId || loading || !detail) return;
     const target = detail.trips.find((t) => t.id === highlightTripId);
-    if (!target) return;
+    if (!target) {
+      // 目标行程已被后端过滤（已出发 / 非本人可见的满员行程 / 已不存在）：
+      // 旧分享链接落地时给出明确提示，避免用户以为页面坏了或行程莫名其妙消失
+      if (notifiedMissingTripRef.current !== highlightTripId) {
+        notifiedMissingTripRef.current = highlightTripId;
+        toast.info('该行程已结束或已满员，暂不可加入');
+      }
+      return;
+    }
     setActiveTripId(target.id);
     // 等列表渲染完成再滚动
     const timer = window.setTimeout(() => {
@@ -557,7 +568,9 @@ function TripRow({
   onOpenChat: () => void;
 }) {
   const full = trip.participant_count >= trip.max_people;
-  const closed = trip.status === 'closed';
+  /** 已出发（按北京时间自然日）：即使 status 仍是 open，也不能再报名参加 */
+  const ended = trip.depart_date < chinaTodayStr();
+  const closed = trip.status === 'closed' || ended;
   const authConfig = useAuthConfig();
   /** 实名认证功能开关：本轮暂时隐藏「已实名」徽章（代码保留，realname_required=true 恢复） */
   const realnameEnabled = authConfig?.realname_required === true;
@@ -622,6 +635,9 @@ function TripRow({
           <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-soft">
             <span>{trip.creator_name} 发起</span>
             <span className="font-semibold text-ink">{trip.participant_count}/{trip.max_people} 人</span>
+            {ended && (
+              <span className="rounded-full bg-ink/10 px-1.5 py-px text-[10px] font-semibold text-ink-soft">已结束</span>
+            )}
             {trip.creator_level != null && (
               <span className="rounded-full bg-mint/15 px-1.5 py-px text-[10px] font-bold text-mint-deep">
                 Lv.{trip.creator_level}
@@ -656,7 +672,7 @@ function TripRow({
               disabled={full || closed}
               className="h-9 rounded-full bg-mint px-4 text-xs font-bold text-white transition active:scale-95 disabled:bg-ink/15 disabled:text-ink-soft"
             >
-              {closed ? '已截止' : full ? '已满员' : '我要参加'}
+              {ended ? '已结束' : closed ? '已截止' : full ? '已满员' : '我要参加'}
             </button>
           )}
           <button

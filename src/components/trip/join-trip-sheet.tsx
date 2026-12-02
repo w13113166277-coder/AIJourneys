@@ -7,6 +7,7 @@ import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { SafetyConfirmSheet } from '@/components/legal/safety-confirm-sheet';
 import { joinTrip, ApiError } from '@/lib/api';
 import { formatDateTimeCN } from '@/lib/geo';
+import { chinaTodayStr } from '@/lib/date';
 import { useAuthConfig } from '@/hooks/use-auth-config';
 import type { CurrentUser, TripSummary } from '@/lib/types';
 
@@ -36,10 +37,14 @@ export function JoinTripSheet({ open, trip, poiName, user, onClose, onJoined, on
   }, [open, trip?.id]);
 
   const needPhone = !!user && !user.phone;
+  /** 已出发（北京时间自然日）/ 已满员：入口通常已不可达，这里再做一次前端兜底拦截 */
+  const ended = !!trip && trip.depart_date < chinaTodayStr();
+  const full = !!trip && trip.participant_count >= trip.max_people;
+  const blocked = ended || full;
 
   /** 第一步：校验 → 弹出安全提醒确认 */
   const preSubmit = (): void => {
-    if (!trip) return;
+    if (!trip || blocked) return;
     if (!user) {
       onRequireLogin();
       return;
@@ -125,13 +130,29 @@ export function JoinTripSheet({ open, trip, poiName, user, onClose, onJoined, on
           </label>
         )}
 
+        {blocked && (
+          <p className="rounded-2xl bg-coral/10 px-4 py-3 text-[13px] font-semibold text-coral">
+            {ended ? '该行程已出发，报名已截止' : '该行程已满员，暂时无法加入'}
+          </p>
+        )}
+
         <button
           type="button"
           onClick={preSubmit}
-          disabled={submitting}
+          disabled={submitting || blocked}
           className="h-12 rounded-full bg-gradient-to-r from-mint to-mint-deep text-[15px] font-bold text-white shadow-[0_6px_20px_rgba(16,185,129,0.35)] transition active:scale-[0.97] disabled:opacity-50"
         >
-          {submitting ? '加入中…' : needRealname && user && !user.real_name_verified ? '去实名认证' : user ? '确认参加' : '登录后参加'}
+          {blocked
+            ? ended
+              ? '已结束'
+              : '已满员'
+            : submitting
+              ? '加入中…'
+              : needRealname && user && !user.real_name_verified
+                ? '去实名认证'
+                : user
+                  ? '确认参加'
+                  : '登录后参加'}
         </button>
       </div>
 

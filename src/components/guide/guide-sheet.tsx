@@ -7,6 +7,7 @@ import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Markdown } from '@/components/guide/markdown';
 import { generateGuideStream, generateGuidePlans, generateGuideOutline, guideFromImage, reviseGuide, saveGuide, ApiError, type GuidePlan, type GuidePlansResult } from '@/lib/api';
 import { nextSaturday, toDateString } from '@/lib/geo';
+import { chinaTodayStr } from '@/lib/date';
 import { GUIDE_TAGS } from '@/lib/guide-tags';
 import { GuidePlans } from '@/components/guide/guide-plans';
 import { PublicToggle, compressImage } from '@/components/guide/guide-shared';
@@ -597,7 +598,7 @@ export function GuideSheet({ open, poi, user, onClose, onRequireLogin, onSaved }
                 <input
                   type="date"
                   value={travelDate}
-                  min={toDateString(new Date())}
+                  min={chinaTodayStr()}
                   onChange={(e) => setTravelDate(e.target.value)}
                   className="h-12 w-full rounded-2xl bg-white px-3 text-[14px] text-ink outline-none ring-mint/30 transition focus:ring-2"
                 />
@@ -795,7 +796,7 @@ export function GuideSheet({ open, poi, user, onClose, onRequireLogin, onSaved }
               <input
                 type="date"
                 value={travelDate}
-                min={toDateString(new Date())}
+                min={chinaTodayStr()}
                 onChange={(e) => setTravelDate(e.target.value)}
                 className="h-12 w-full rounded-2xl bg-white px-4 text-[15px] text-ink outline-none ring-mint/30 transition focus:ring-2"
               />

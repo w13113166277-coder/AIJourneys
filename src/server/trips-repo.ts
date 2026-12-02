@@ -220,6 +220,17 @@ export async function getTripRow(tripId: number): Promise<TripRow | null> {
   return (data as TripRow | null) ?? null;
 }
 
+/**
+ * 行程是否仍可报名：报名未截止、尚未出发、且未满员。
+ * 分享卡片（微信/OG）、外部跳转等场景用它判断是否还能对外「招募」。
+ */
+export async function isTripJoinable(trip: TripRow): Promise<boolean> {
+  if (trip.status !== "open") return false;
+  if (trip.depart_date < todayStr()) return false;
+  const byTrip = await getParticipants([trip.id]);
+  return (byTrip.get(trip.id)?.length ?? 0) < trip.max_people;
+}
+
 export interface CreateTripInput {
   departDate: string;
   maxPeople: number;

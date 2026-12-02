@@ -272,14 +272,14 @@ export async function listPois(opts: ListOptions): Promise<PoiCard[]> {
   return cards.slice(0, opts.limit ?? 50);
 }
 
-/** 给卡片附进行中的旅行数 / 参与人数角标 */
+/** 给卡片附进行中的旅行数 / 参与人数角标（满员行程不计入，避免暗示还有可加入的约伴） */
 async function attachTripStats(cards: PoiCard[]): Promise<void> {
   const client = getSupabaseClient();
   const ids = cards.map((c) => c.id);
   const today = chinaTodayStr();
   const { data: tripRows, error } = await client
     .from("trips")
-    .select("id, poi_id")
+    .select("id, poi_id, max_people")
     .in("poi_id", ids)
     .eq("status", "open")
     .gte("depart_date", today);
@@ -294,10 +294,15 @@ async function attachTripStats(cards: PoiCard[]): Promise<void> {
   }
   const tripsByPoi = new Map<number, { trips: number; people: number }>();
   for (const t of tripRows) {
+    const tid = t.id as number;
+    const joined = countByTrip.get(tid) ?? 0;
+    const maxPeople = (t.max_people as number | null) ?? 0;
+    // 已满员：不可再加入，不计入「N 人想去」角标
+    if (maxPeople > 0 && joined >= maxPeople) continue;
     const pid = t.poi_id as number;
     const cur = tripsByPoi.get(pid) ?? { trips: 0, people: 0 };
     cur.trips += 1;
-    cur.people += countByTrip.get(t.id as number) ?? 0;
+    cur.people += joined;
     tripsByPoi.set(pid, cur);
   }
   for (const c of cards) {

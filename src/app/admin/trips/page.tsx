@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { adminGet, adminSend, type AdminParticipant, type AdminTrip, type PageResult } from '../admin-client';
 import { AdminPagination } from '../pagination';
+import { chinaTodayStr } from '@/lib/date';
 
 type Scope = 'all' | 'upcoming' | 'past';
 
@@ -16,6 +17,8 @@ export default function AdminTripsPage(): React.ReactElement {
   const [drawerTrip, setDrawerTrip] = useState<AdminTrip | null>(null);
   const [participants, setParticipants] = useState<AdminParticipant[]>([]);
   const [drawerLoading, setDrawerLoading] = useState(false);
+  /** 北京时间今天：status 仍是 open 但已出发的行程，后台展示为「已出发」 */
+  const today = chinaTodayStr();
 
   const load = useCallback(async () => {
     setError('');
@@ -144,10 +147,14 @@ export default function AdminTripsPage(): React.ReactElement {
                 <td className="px-4 py-3">
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs ${
-                      t.status === 'open' ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-500'
+                      t.status === 'open'
+                        ? t.depart_date < today
+                          ? 'bg-amber-50 text-amber-600'
+                          : 'bg-emerald-50 text-emerald-600'
+                        : 'bg-slate-100 text-slate-500'
                     }`}
                   >
-                    {t.status === 'open' ? '报名中' : '已截止'}
+                    {t.status === 'open' ? (t.depart_date < today ? '已出发' : '报名中') : '已截止'}
                   </span>
                 </td>
                 <td className="px-4 py-3">

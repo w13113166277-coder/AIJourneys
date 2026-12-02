@@ -20,7 +20,8 @@ import {
   ApiError,
   type ChatFetchResponse,
 } from '@/lib/api';
-import { formatChatClock, formatChatDay, formatDateTimeCN, toDateString } from '@/lib/geo';
+import { formatChatClock, formatChatDay, formatDateTimeCN } from '@/lib/geo';
+import { chinaTodayStr } from '@/lib/date';
 import { cn } from '@/lib/utils';
 import type { ChatMember, ChatMessageItem } from '@/lib/types';
 
@@ -104,7 +105,7 @@ export function ChatRoom({ tripId, currentUserId, title, onLeftTrip, onOpenCard 
   }, []);
 
   const isCreator = tripInfo != null && currentUserId != null && tripInfo.creator_id === currentUserId;
-  const tripEnded = tripInfo != null && tripInfo.depart_date < toDateString(new Date());
+  const tripEnded = tripInfo != null && tripInfo.depart_date < chinaTodayStr();
 
   // 标记当前查看的群聊（新消息不弹系统通知，界面实时可见）
   useEffect(() => {

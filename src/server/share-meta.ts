@@ -5,7 +5,7 @@
  */
 import type { Metadata } from 'next';
 import { getPoiRow } from '@/server/pois-repo';
-import { getTripRow } from '@/server/trips-repo';
+import { getTripRow, isTripJoinable } from '@/server/trips-repo';
 import { getGuide } from '@/server/guides-repo';
 
 const DEFAULT_TITLE = 'AI旅行 · 智能推荐，约伴出发';
@@ -81,7 +81,8 @@ export async function buildShareMeta(searchParams: Record<string, string | undef
       if (poi) {
         if (tripId) {
           const trip = await getTripRow(tripId);
-          if (trip && trip.poi_id === poiId && trip.status === 'open') {
+          // 已截止 / 已出发 / 已满员：不再生成「加入同行」招募卡片，回退为游玩点卡片
+          if (trip && trip.poi_id === poiId && (await isTripJoinable(trip))) {
             const date = `${trip.depart_date.slice(5).replace('-', '月')}日出发`;
             const gather = trip.gather_place_name ? ` · 集合：${trip.gather_place_name}` : '';
             const desc = `${date} · 限 ${trip.max_people} 人同行${gather}｜一起去「${poi.name}」，点我查看行程加入同行`;

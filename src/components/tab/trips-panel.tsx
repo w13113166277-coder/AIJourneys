@@ -18,10 +18,10 @@ type ViewMode = 'list' | 'calendar';
 type PanelMode = 'mine' | 'plaza';
 
 function daysUntil(dateStr: string): number {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const d = new Date(`${dateStr}T00:00:00`);
-  return Math.round((d.getTime() - today.getTime()) / 86400000);
+  // 统一按北京时间自然日计算：设备时区不同也不会把「今天出发」算成 -1 天
+  const today = new Date(`${chinaTodayStr()}T00:00:00Z`).getTime();
+  const d = new Date(`${dateStr}T00:00:00Z`).getTime();
+  return Math.round((d - today) / 86400000);
 }
 
 function daysLabel(dateStr: string): string {

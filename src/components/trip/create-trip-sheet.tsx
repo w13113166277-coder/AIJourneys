@@ -9,6 +9,7 @@ import { GatherPointPicker, type GatherPoint } from '@/components/trip/gather-po
 import { ChipPicker } from '@/components/common/chip-picker';
 import { createTrip, ApiError } from '@/lib/api';
 import { nextSaturday, toDateString } from '@/lib/geo';
+import { chinaTodayStr } from '@/lib/date';
 import { useAuthConfig } from '@/hooks/use-auth-config';
 import type { CurrentUser, PoiCard, TripSummary } from '@/lib/types';
 
@@ -211,7 +212,7 @@ export function CreateTripSheet({ open, poi, user, guideId, onClose, onCreated, 
           <input
             type="date"
             value={departDate}
-            min={toDateString(new Date())}
+            min={chinaTodayStr()}
             onChange={(e) => changeDepartDate(e.target.value)}
             aria-label="出发日期"
             className="mt-2 h-12 w-full rounded-2xl bg-white px-4 text-[15px] text-ink outline-none ring-mint/30 transition focus:ring-2"
