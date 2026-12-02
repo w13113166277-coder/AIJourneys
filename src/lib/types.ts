@@ -87,6 +87,28 @@ export interface GuideAuthor {
 
 export type GuideSource = "ai" | "custom";
 
+/** 攻略广场筛选：城市 / 天数 / 来源（null = 不限） */
+export interface GuideFilters {
+  city: string | null;
+  /** 1/2/3 天，或 "4+" 表示 4 天及以上 */
+  days: 1 | 2 | 3 | "4+" | null;
+  source: GuideSource | null;
+}
+
+/** 约伴广场排序：出发日期最近 / 最新发布 */
+export type PlazaSort = "date" | "newest";
+
+/** 约伴广场筛选（null = 不限） */
+export interface PlazaFilters {
+  city: string | null;
+  /** 出发时段：7/30 天内 */
+  within: 7 | 30 | null;
+  /** 预算上限（元/人） */
+  budgetMax: number | null;
+  /** 最少剩余名额 */
+  minSeats: number | null;
+}
+
 export interface GuideSummary {
   id: number;
   poi_id: number;

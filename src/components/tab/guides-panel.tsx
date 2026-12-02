@@ -1,13 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Bot, Footprints, ImagePlus, MapPin, Sparkles, Star, User } from 'lucide-react';
+import { Bot, Footprints, ImagePlus, MapPin, SlidersHorizontal, Sparkles, Star, User, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { fetchMyGuides, fetchRecommendedGuides } from '@/lib/api';
-import type { CurrentUser, GuideSummary } from '@/lib/types';
+import type { CurrentUser, GuideFilters, GuideSource, GuideSummary } from '@/lib/types';
 import { EmptyState, ErrorState, ListSkeleton, Skeleton } from '@/components/common/states';
 import { PullToRefresh } from '@/components/common/pull-to-refresh';
 import { Pressable } from '@/components/common/pressable';
+import { FilterSheet } from '@/components/common/filter-sheet';
 import { UserAvatar } from '@/components/user/user-avatar';
 import { InspirationSheet } from '@/components/guide/inspiration-sheet';
 import { StoryWalkSheet } from '@/components/guide/story-walk-sheet';
@@ -98,6 +99,9 @@ export function GuidesPanel(props: {
 }) {
   const [sub, setSub] = useState<'recommended' | 'mine'>('recommended');
   const [sort, setSort] = useState<'score' | 'likes' | 'latest'>('score');
+  const [filters, setFilters] = useState<GuideFilters>({ city: null, days: null, source: null });
+  const [cities, setCities] = useState<string[]>([]);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [items, setItems] = useState<GuideSummary[]>([]);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
@@ -117,17 +121,31 @@ export function GuidesPanel(props: {
     else setLoadingMore(true);
     setError(false);
     try {
-      const res = await fetchRecommendedGuides(p, PAGE_SIZE, sort);
+      const res = await fetchRecommendedGuides(p, PAGE_SIZE, sort, filters);
       setItems((prev) => (replace ? res.items : [...prev, ...res.items]));
       setTotal(res.total);
       setPage(res.page);
+      setCities(res.cities ?? []);
     } catch {
       setError(true);
     } finally {
       setLoading(false);
       setLoadingMore(false);
     }
-  }, [sort]);
+  }, [sort, filters]);
+
+  const activeFilters: Array<{ key: keyof GuideFilters; label: string }> = [];
+  if (filters.city) activeFilters.push({ key: 'city', label: filters.city });
+  if (filters.days)
+    activeFilters.push({ key: 'days', label: filters.days === '4+' ? '4 天以上' : `${filters.days} 天` });
+  if (filters.source) activeFilters.push({ key: 'source', label: filters.source === 'ai' ? 'AI 生成' : '自己写' });
+
+  const clearFilter = (key: keyof GuideFilters): void => {
+    setFilters((prev) => ({ ...prev, [key]: null }));
+  };
+  const resetFilters = (): void => {
+    setFilters({ city: null, days: null, source: null });
+  };
 
   useEffect(() => {
     void loadRecommended(1, true);
@@ -180,27 +198,67 @@ export function GuidesPanel(props: {
           ))}
         </div>
         {sub === 'recommended' && (
-          <div className="mt-2 flex gap-1.5">
-            {(
-              [
-                { key: 'score', label: '评分最高' },
-                { key: 'likes', label: '点赞最多' },
-                { key: 'latest', label: '最新' },
-              ] as const
-            ).map((s) => (
+          <>
+            <div className="mt-2 flex items-center gap-1.5">
+              <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+                {(
+                  [
+                    { key: 'score', label: '评分最高' },
+                    { key: 'likes', label: '点赞最多' },
+                    { key: 'latest', label: '最新' },
+                  ] as const
+                ).map((s) => (
+                  <button
+                    key={s.key}
+                    type="button"
+                    onClick={() => setSort(s.key)}
+                    className={cn(
+                      'tap-highlight-none shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold transition active:scale-95',
+                      sort === s.key ? 'bg-mint/15 text-mint-deep' : 'bg-ink/[0.04] text-ink-soft',
+                    )}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
               <button
-                key={s.key}
                 type="button"
-                onClick={() => setSort(s.key)}
+                onClick={() => setFilterOpen(true)}
                 className={cn(
-                  'tap-highlight-none rounded-full px-3 py-1 text-[11px] font-semibold transition active:scale-95',
-                  sort === s.key ? 'bg-mint/15 text-mint-deep' : 'bg-ink/[0.04] text-ink-soft',
+                  'tap-highlight-none flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11px] font-bold transition active:scale-95',
+                  activeFilters.length > 0
+                    ? 'bg-mint text-white shadow-sm'
+                    : 'bg-white text-ink-soft ring-1 ring-ink/5',
                 )}
               >
-                {s.label}
+                <SlidersHorizontal className="h-3 w-3" />
+                筛选
+                {activeFilters.length > 0 && <span className="tabular-nums">{activeFilters.length}</span>}
               </button>
-            ))}
-          </div>
+            </div>
+            {activeFilters.length > 0 && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                {activeFilters.map((f) => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    onClick={() => clearFilter(f.key)}
+                    className="flex items-center gap-1 rounded-full bg-mint/12 px-2 py-0.5 text-[10px] font-semibold text-mint-deep transition active:scale-95"
+                  >
+                    {f.label}
+                    <X className="h-2.5 w-2.5" />
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="text-[10px] font-semibold text-ink-soft underline-offset-2 hover:underline"
+                >
+                  清除筛选
+                </button>
+              </div>
+            )}
+          </>
         )}
         <div className="mt-2 flex gap-1.5">
           <button
@@ -264,7 +322,17 @@ export function GuidesPanel(props: {
             ) : error ? (
               <ErrorState onRetry={() => void loadRecommended(1, true)} />
             ) : items.length === 0 ? (
-              <EmptyState icon="✨" title="还没有攻略" desc="成为第一个分享攻略的人吧" />
+              activeFilters.length > 0 ? (
+                <EmptyState
+                  icon="🔍"
+                  title="没有符合条件的攻略"
+                  desc="换个城市、天数或来源再试试"
+                  actionText="清除筛选"
+                  onAction={resetFilters}
+                />
+              ) : (
+                <EmptyState icon="✨" title="还没有攻略" desc="成为第一个分享攻略的人吧" />
+              )
             ) : (
               <>
                 {items.map((g, idx) => (
@@ -287,6 +355,40 @@ export function GuidesPanel(props: {
         </PullToRefresh>
       )}
 
+      <FilterSheet
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        title="筛选攻略"
+        groups={[
+          { key: 'city', title: '城市', options: cities.map((c) => ({ value: c, label: c })) },
+          {
+            key: 'days',
+            title: '天数',
+            options: [
+              { value: '1', label: '1 天' },
+              { value: '2', label: '2 天' },
+              { value: '3', label: '3 天' },
+              { value: '4+', label: '4 天以上' },
+            ],
+          },
+          {
+            key: 'source',
+            title: '来源',
+            options: [
+              { value: 'ai', label: 'AI 生成' },
+              { value: 'custom', label: '自己写' },
+            ],
+          },
+        ]}
+        value={{ city: filters.city, days: filters.days ? String(filters.days) : null, source: filters.source }}
+        onApply={(next) =>
+          setFilters({
+            city: next.city || null,
+            days: (next.days as GuideFilters['days']) || null,
+            source: (next.source as GuideSource) || null,
+          })
+        }
+      />
       <InspirationSheet
         open={inspirationOpen}
         user={props.user}

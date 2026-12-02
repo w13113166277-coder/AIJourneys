@@ -3,7 +3,7 @@
  */
 import "server-only";
 import { getSupabaseClient } from "@/storage/database/supabase-client";
-import type { GuideDetail, GuideSummary } from "@/lib/types";
+import type { GuideDetail, GuideFilters, GuideSummary } from "@/lib/types";
 
 interface GuideRow {
   id: number;
@@ -107,6 +107,8 @@ export async function listRecommendedGuides(opts: {
   pageSize: number;
   sort?: GuideSort;
   viewerId?: number | null;
+  /** 城市 / 天数 / 来源筛选（均可缺省） */
+  filters?: Partial<GuideFilters>;
 }): Promise<{
   items: GuideSummary[];
   total: number;
@@ -118,22 +120,50 @@ export async function listRecommendedGuides(opts: {
   const to = from + pageSize - 1;
   const sort: GuideSort = opts.sort ?? "score";
   const orderColumn = sort === "likes" ? "like_count" : sort === "latest" ? "created_at" : "score";
+  const filters = opts.filters ?? {};
+  const city = filters.city?.trim() || null;
 
-  const [{ data, error }, { count, error: countErr }] = await Promise.all([
-    client
-      .from("guides")
-      .select("*, users (id, nickname, avatar_url), pois (id, name, image, city)")
-      .eq("is_public", true)
-      .eq("status", "active")
-      .order(orderColumn, { ascending: false })
-      .order("created_at", { ascending: false })
-      .range(from, to),
-    client
-      .from("guides")
-      .select("id", { count: "exact", head: true })
-      .eq("is_public", true)
-      .eq("status", "active"),
-  ]);
+  // 城市属于 pois 表，先解析出 poi_id 再过滤攻略（PostgREST 对嵌套列过滤语义不直观）
+  let poiIds: number[] | null = null;
+  if (city) {
+    const { data: poiRows, error: poiErr } = await client.from("pois").select("id").eq("city", city).limit(2000);
+    if (poiErr) throw new Error(`按城市筛选攻略失败: ${poiErr.message}`);
+    poiIds = ((poiRows ?? []) as Array<{ id: number }>).map((r) => r.id);
+    if (poiIds.length === 0) return { items: [], total: 0 };
+  }
+
+  const selectCols = "*, users (id, nickname, avatar_url), pois (id, name, image, city)";
+  let dataQuery = client
+    .from("guides")
+    .select(selectCols)
+    .eq("is_public", true)
+    .eq("status", "active")
+    .order(orderColumn, { ascending: false })
+    .order("created_at", { ascending: false })
+    .range(from, to);
+  let countQuery = client
+    .from("guides")
+    .select("id", { count: "exact", head: true })
+    .eq("is_public", true)
+    .eq("status", "active");
+
+  if (filters.source) {
+    dataQuery = dataQuery.eq("source", filters.source);
+    countQuery = countQuery.eq("source", filters.source);
+  }
+  if (filters.days === "4+") {
+    dataQuery = dataQuery.gte("days", 4);
+    countQuery = countQuery.gte("days", 4);
+  } else if (filters.days) {
+    dataQuery = dataQuery.eq("days", filters.days);
+    countQuery = countQuery.eq("days", filters.days);
+  }
+  if (poiIds) {
+    dataQuery = dataQuery.in("poi_id", poiIds);
+    countQuery = countQuery.in("poi_id", poiIds);
+  }
+
+  const [{ data, error }, { count, error: countErr }] = await Promise.all([dataQuery, countQuery]);
   if (error) throw new Error(`查询推荐攻略失败: ${error.message}`);
   if (countErr) throw new Error(`统计攻略失败: ${countErr.message}`);
   const items = ((data ?? []) as GuideJoined[]).map(toSummary);
@@ -144,6 +174,28 @@ export async function listRecommendedGuides(opts: {
     for (const g of items) g.liked = liked.has(g.id);
   }
   return { items, total: count ?? 0 };
+}
+
+/** 攻略广场筛选用的城市选项（按攻略数量降序，最多 24 个） */
+export async function listRecommendedGuideCities(): Promise<string[]> {
+  const client = getSupabaseClient();
+  const { data, error } = await client
+    .from("guides")
+    .select("pois (city)")
+    .eq("is_public", true)
+    .eq("status", "active")
+    .limit(1000);
+  if (error) throw new Error(`查询攻略城市失败: ${error.message}`);
+  const rows = (data ?? []) as unknown as Array<{ pois: { city: string | null } | null }>;
+  const counts = new Map<string, number>();
+  for (const r of rows) {
+    const c = r.pois?.city?.trim();
+    if (c) counts.set(c, (counts.get(c) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh-CN"))
+    .slice(0, 24)
+    .map(([c]) => c);
 }
 
 /** 我的攻略（评分降序优先） */

@@ -5,10 +5,13 @@ import type {
   CurrentUser,
   GeneratedGuide,
   GuideDetail,
+  GuideFilters,
   GuideSummary,
   MyTripItem,
   MyReviewItem,
   OpenTripItem,
+  PlazaFilters,
+  PlazaSort,
   PoiCandidate,
   PoiCard,
   PoiDetail,
@@ -428,16 +431,28 @@ export function fetchMyReviews(): Promise<{ reviews: MyReviewItem[] }> {
   return request("/api/me/reviews");
 }
 
-/** 攻略广场（公开，分页；sort=score 评分最高 / likes 点赞最多 / latest 最新） */
+/** 攻略广场（公开，分页；sort=score 评分最高 / likes 点赞最多 / latest 最新；可选城市/天数/来源筛选） */
 export type GuideSortKey = "score" | "likes" | "latest";
-export function fetchRecommendedGuides(page = 1, pageSize = 10, sort: GuideSortKey = "score"): Promise<{
+export function fetchRecommendedGuides(
+  page = 1,
+  pageSize = 10,
+  sort: GuideSortKey = "score",
+  filters?: Partial<GuideFilters>,
+): Promise<{
   items: GuideSummary[];
   total: number;
   page: number;
   page_size: number;
   sort: GuideSortKey;
+  /** 筛选用的城市选项 */
+  cities: string[];
+  filters: GuideFilters;
 }> {
-  return request(`/api/guides/recommended?page=${page}&page_size=${pageSize}&sort=${sort}`);
+  const qs = new URLSearchParams({ page: String(page), page_size: String(pageSize), sort });
+  if (filters?.city) qs.set("city", filters.city);
+  if (filters?.days) qs.set("days", String(filters.days));
+  if (filters?.source) qs.set("source", filters.source);
+  return request(`/api/guides/recommended?${qs.toString()}`);
 }
 
 /* ------------------------------- 攻略社交 ------------------------------- */
@@ -621,8 +636,19 @@ export function leaveTrip(tripId: number): Promise<{ left: boolean; trip_deleted
 }
 
 /** 约伴广场：跨游玩点的公开可加入旅行列表（未登录也可浏览） */
-export function fetchOpenTrips(limit = 50): Promise<{ items: OpenTripItem[] }> {
-  return request(`/api/trips?limit=${limit}`);
+/** 约伴广场（公开；支持城市/出发时段/预算/剩余名额筛选与排序） */
+export function fetchOpenTrips(
+  query: Partial<PlazaFilters> & { sort?: PlazaSort; limit?: number } = {},
+): Promise<{ items: OpenTripItem[]; cities: string[] }> {
+  const qs = new URLSearchParams();
+  if (query.limit) qs.set("limit", String(query.limit));
+  if (query.city) qs.set("city", query.city);
+  if (query.within) qs.set("within", String(query.within));
+  if (query.budgetMax != null) qs.set("budget_max", String(query.budgetMax));
+  if (query.minSeats != null) qs.set("min_seats", String(query.minSeats));
+  if (query.sort) qs.set("sort", query.sort);
+  const suffix = qs.toString();
+  return request(`/api/trips${suffix ? `?${suffix}` : ""}`);
 }
 
 /** 为旅行关联攻略（仅发起人；发起旅行后自动生成的 AI 攻略挂接） */

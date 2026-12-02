@@ -9,7 +9,7 @@ import { refreshBanIfExpired } from "@/server/users-repo";
 import { getUnreadCounts, getUnreadPreviews } from "@/server/chat-repo";
 import { realnameRequired } from "@/server/feature-flags";
 import { createNotification, createNotifications } from "@/server/notifications-repo";
-import { chinaTodayStr } from "@/lib/date";
+import { chinaDateAfter, chinaTodayStr } from "@/lib/date";
 
 export interface TripRow {
   id: number;
@@ -165,17 +165,54 @@ export async function listTripsForPoi(poiId: number, currentUserId?: number): Pr
     .sort((a, b) => a.depart_date.localeCompare(b.depart_date));
 }
 
-/** 约伴广场：跨游玩点的「可加入」旅行（open + 未过期 + 未满员），按出发日期升序 */
-export async function listOpenTrips(limit = 50, currentUserId?: number): Promise<OpenTripItem[]> {
+/**
+ * 约伴广场：跨游玩点的「可加入」旅行（open + 未过期 + 未满员），默认按出发日期升序。
+ * 支持城市 / 出发时段 / 预算上限 / 最少剩余名额筛选与排序（筛选均在服务端完成）。
+ */
+export interface ListOpenTripsOptions {
+  city?: string | null;
+  /** 出发时段：7 天或 30 天内（含边界） */
+  withinDays?: 7 | 30 | null;
+  /** 预算上限（元/人；未填预算的行程同样保留） */
+  budgetMax?: number | null;
+  /** 最少剩余名额（max_people - participant_count >= minSeats） */
+  minSeats?: number | null;
+  sort?: "date" | "newest";
+}
+
+export async function listOpenTrips(
+  limit = 50,
+  currentUserId?: number,
+  opts: ListOpenTripsOptions = {},
+): Promise<OpenTripItem[]> {
   const client = getSupabaseClient();
   const today = todayStr();
-  const { data, error } = await client
+  const city = opts.city?.trim() || null;
+
+  // 城市挂在 pois 上：先解析 poi_id，避免 PostgREST 嵌套过滤的歧义
+  let poiIds: number[] | null = null;
+  if (city) {
+    const { data: poiRows, error: poiErr } = await client.from("pois").select("id").eq("city", city).limit(2000);
+    if (poiErr) throw new Error(`按城市筛选约伴失败: ${poiErr.message}`);
+    poiIds = ((poiRows ?? []) as Array<{ id: number }>).map((r) => r.id);
+    if (poiIds.length === 0) return [];
+  }
+
+  const sort = opts.sort ?? "date";
+  let query = client
     .from("trips")
     .select("*, pois (id, name, image, city)")
     .eq("status", "open")
-    .gte("depart_date", today)
-    .order("depart_date", { ascending: true })
-    .limit(limit);
+    .gte("depart_date", today);
+  if (poiIds) query = query.in("poi_id", poiIds);
+  if (opts.withinDays) query = query.lte("depart_date", chinaDateAfter(opts.withinDays));
+  if (opts.budgetMax != null) query = query.or(`budget.is.null,budget.lte.${opts.budgetMax}`);
+  query =
+    sort === "newest"
+      ? query.order("created_at", { ascending: false })
+      : query.order("depart_date", { ascending: true }).order("created_at", { ascending: false });
+  // 满员 / 剩余名额依赖参与者聚合，SQL 无法直接过滤：多取一些再后置过滤，尽量填满 limit
+  const { data, error } = await query.limit(Math.min(limit * 3, 200));
   if (error) throw new Error(`查询约伴广场失败: ${error.message}`);
 
   type JoinedRow = TripRow & {
@@ -209,8 +246,54 @@ export async function listOpenTrips(limit = 50, currentUserId?: number): Promise
         is_creator: currentUserId != null ? r.creator_id === currentUserId : false,
       };
     })
-    // 满员的不再展示（广场只列「还能报名」的行程）
-    .filter((t) => t.participant_count < t.max_people);
+    // 满员的不再展示；有剩余名额要求时一并过滤
+    .filter(
+      (t) =>
+        t.participant_count < t.max_people &&
+        (opts.minSeats == null || t.max_people - t.participant_count >= opts.minSeats),
+    )
+    .slice(0, limit);
+}
+
+/** 约伴广场筛选用的城市选项（仅统计仍可加入的行程，按数量降序，最多 24 个） */
+export async function listOpenTripCities(): Promise<string[]> {
+  const client = getSupabaseClient();
+  const { data, error } = await client
+    .from("trips")
+    .select("id, max_people, pois (city)")
+    .eq("status", "open")
+    .gte("depart_date", todayStr())
+    .limit(1000);
+  if (error) throw new Error(`查询约伴城市失败: ${error.message}`);
+
+  type CityRow = { id: number; max_people: number; pois: { city: string | null } | null };
+  const rows = (data ?? []) as unknown as CityRow[];
+  if (rows.length === 0) return [];
+
+  // 满员行程在广场不可见，所在城市也不应出现在筛选选项里
+  const { data: partRows, error: partErr } = await client
+    .from("trip_participants")
+    .select("trip_id")
+    .in(
+      "trip_id",
+      rows.map((r) => r.id),
+    );
+  if (partErr) throw new Error(`统计约伴城市失败: ${partErr.message}`);
+  const joinedByTrip = new Map<number, number>();
+  for (const p of (partRows ?? []) as Array<{ trip_id: number }>) {
+    joinedByTrip.set(p.trip_id, (joinedByTrip.get(p.trip_id) ?? 0) + 1);
+  }
+
+  const counts = new Map<string, number>();
+  for (const r of rows) {
+    if ((joinedByTrip.get(r.id) ?? 0) >= r.max_people) continue;
+    const c = r.pois?.city?.trim();
+    if (c) counts.set(c, (counts.get(c) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh-CN"))
+    .slice(0, 24)
+    .map(([c]) => c);
 }
 
 export async function getTripRow(tripId: number): Promise<TripRow | null> {

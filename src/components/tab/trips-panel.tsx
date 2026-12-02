@@ -1,13 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Clock, List, MapPin, ScrollText, Users } from 'lucide-react';
+import { CalendarDays, Clock, List, MapPin, ScrollText, SlidersHorizontal, Users, X } from 'lucide-react';
 import { Star } from 'lucide-react';
 import { toast } from 'sonner';
 import { fetchMyTrips, fetchOpenTrips, leaveTrip, reviewTrip } from '@/lib/api';
-import type { CurrentUser, MyTripItem, OpenTripItem, ReviewRatingValue } from '@/lib/types';
+import type { CurrentUser, MyTripItem, OpenTripItem, PlazaFilters, PlazaSort, ReviewRatingValue } from '@/lib/types';
 import { EmptyState, ErrorState, ListSkeleton } from '@/components/common/states';
 import { PullToRefresh } from '@/components/common/pull-to-refresh';
+import { FilterSheet } from '@/components/common/filter-sheet';
 import { TripCard } from '@/components/trip/trip-card';
 import { TripCalendar } from '@/components/trip/trip-calendar';
 import { TripMemorySheet } from '@/components/trip/trip-memory-sheet';
@@ -145,27 +146,28 @@ export function TripsPanel(props: {
   const [view, setView] = useState<ViewMode>('list');
   const [memoryTrip, setMemoryTrip] = useState<MyTripItem | null>(null);
 
-  // 约伴广场（公开，未登录也可浏览）
+  // 约伴广场（公开，未登录也可浏览；筛选与排序均由服务端完成）
   const [plaza, setPlaza] = useState<OpenTripItem[]>([]);
   const [plazaLoading, setPlazaLoading] = useState(true);
   const [plazaError, setPlazaError] = useState(false);
-  const [plazaCity, setPlazaCity] = useState<string | null>(null);
-  const [plazaDays, setPlazaDays] = useState<number | null>(null);
+  const [plazaFilters, setPlazaFilters] = useState<PlazaFilters>({ city: null, within: null, budgetMax: null, minSeats: null });
+  const [plazaSort, setPlazaSort] = useState<PlazaSort>('date');
+  const [plazaCities, setPlazaCities] = useState<string[]>([]);
+  const [plazaFilterOpen, setPlazaFilterOpen] = useState(false);
 
   const loadPlaza = useCallback(async () => {
     setPlazaLoading(true);
     setPlazaError(false);
-    setPlazaCity(null);
-    setPlazaDays(null);
     try {
-      const res = await fetchOpenTrips();
+      const res = await fetchOpenTrips({ ...plazaFilters, sort: plazaSort });
       setPlaza(res.items);
+      setPlazaCities(res.cities ?? []);
     } catch {
       setPlazaError(true);
     } finally {
       setPlazaLoading(false);
     }
-  }, []);
+  }, [plazaFilters, plazaSort]);
 
   useEffect(() => {
     void loadPlaza();
@@ -176,19 +178,21 @@ export function TripsPanel(props: {
     if (props.plazaSignal) setMode('plaza');
   }, [props.plazaSignal]);
 
-  // 约伴广场城市筛选（客户端过滤）
-  const plazaCities = useMemo(() => {
-    const set = new Set<string>();
-    for (const t of plaza) if (t.city) set.add(t.city);
-    return [...set];
-  }, [plaza]);
-  const plazaFiltered = useMemo(() => {
-    let list = plaza;
-    if (plazaCity) list = list.filter((t) => t.city === plazaCity);
-    if (plazaDays != null) list = list.filter((t) => daysUntil(t.depart_date) <= plazaDays);
-    // 后端已过滤满员行程并按出发日期升序，这里只需按筛选条件保留原顺序
-    return list;
-  }, [plaza, plazaCity, plazaDays]);
+  // 已生效的广场筛选条件（服务端筛选后用于展示可清除的 chips）
+  const plazaActiveFilters: Array<{ key: keyof PlazaFilters; label: string }> = [];
+  if (plazaFilters.city) plazaActiveFilters.push({ key: 'city', label: plazaFilters.city });
+  if (plazaFilters.within) plazaActiveFilters.push({ key: 'within', label: `${plazaFilters.within} 天内` });
+  if (plazaFilters.budgetMax != null)
+    plazaActiveFilters.push({ key: 'budgetMax', label: `≤ ¥${plazaFilters.budgetMax}` });
+  if (plazaFilters.minSeats != null)
+    plazaActiveFilters.push({ key: 'minSeats', label: `剩余 ≥ ${plazaFilters.minSeats} 席` });
+
+  const clearPlazaFilter = (key: keyof PlazaFilters): void => {
+    setPlazaFilters((prev) => ({ ...prev, [key]: null }));
+  };
+  const resetPlazaFilters = (): void => {
+    setPlazaFilters({ city: null, within: null, budgetMax: null, minSeats: null });
+  };
 
   /** 最近一次未出发的旅行（按出发日期升序取首条） */
   const upcoming = useMemo(
@@ -300,7 +304,7 @@ export function TripsPanel(props: {
               <ListSkeleton rows={4} />
             ) : plazaError ? (
               <ErrorState onRetry={() => void loadPlaza()} />
-            ) : plaza.length === 0 ? (
+            ) : plaza.length === 0 && plazaActiveFilters.length === 0 ? (
               <EmptyState
                 icon="🤝"
                 title="暂时没有可加入的约伴"
@@ -310,66 +314,75 @@ export function TripsPanel(props: {
               />
             ) : (
               <>
-                <div className="no-scrollbar -mx-4 mb-1 flex gap-1.5 overflow-x-auto px-4">
-                  {plazaCities.length > 1 && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setPlazaCity(null)}
-                        className={cn(
-                          'h-8 shrink-0 rounded-full px-3.5 text-xs font-bold transition active:scale-95',
-                          plazaCity === null ? 'bg-mint text-white' : 'bg-white text-ink-soft',
-                        )}
-                      >
-                        全部城市
-                      </button>
-                      {plazaCities.map((c) => (
-                        <button
-                          key={c}
-                          type="button"
-                          onClick={() => setPlazaCity(c)}
-                          className={cn(
-                            'h-8 shrink-0 rounded-full px-3.5 text-xs font-bold transition active:scale-95',
-                            plazaCity === c ? 'bg-mint text-white' : 'bg-white text-ink-soft',
-                          )}
-                        >
-                          {c}
-                        </button>
-                      ))}
-                      <span className="mx-0.5 w-px shrink-0 self-stretch bg-ink/10" />
-                    </>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setPlazaDays(null)}
-                    className={cn(
-                      'h-8 shrink-0 rounded-full px-3.5 text-xs font-bold transition active:scale-95',
-                      plazaDays === null ? 'bg-mint text-white' : 'bg-white text-ink-soft',
-                    )}
-                  >
-                    全部日期
-                  </button>
-                  {[7, 30].map((d) => (
+                <div className="no-scrollbar -mx-4 mb-1 flex items-center gap-1.5 overflow-x-auto px-4">
+                  {(
+                    [
+                      { key: 'date', label: '最近出发' },
+                      { key: 'newest', label: '最新发布' },
+                    ] as const
+                  ).map((s) => (
                     <button
-                      key={d}
+                      key={s.key}
                       type="button"
-                      onClick={() => setPlazaDays(d)}
+                      onClick={() => setPlazaSort(s.key)}
                       className={cn(
                         'h-8 shrink-0 rounded-full px-3.5 text-xs font-bold transition active:scale-95',
-                        plazaDays === d ? 'bg-mint text-white' : 'bg-white text-ink-soft',
+                        plazaSort === s.key ? 'bg-mint/15 text-mint-deep' : 'bg-white text-ink-soft',
                       )}
                     >
-                      {d} 天内
+                      {s.label}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={() => setPlazaFilterOpen(true)}
+                    className={cn(
+                      'ml-auto flex h-8 shrink-0 items-center gap-1 rounded-full px-3 text-xs font-bold transition active:scale-95',
+                      plazaActiveFilters.length > 0
+                        ? 'bg-mint text-white shadow-sm'
+                        : 'bg-white text-ink-soft ring-1 ring-ink/5',
+                    )}
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    筛选
+                    {plazaActiveFilters.length > 0 && <span className="tabular-nums">{plazaActiveFilters.length}</span>}
+                  </button>
                 </div>
-                {plazaFiltered.map((item, idx) => (
+                {plazaActiveFilters.length > 0 && (
+                  <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                    {plazaActiveFilters.map((f) => (
+                      <button
+                        key={f.key}
+                        type="button"
+                        onClick={() => clearPlazaFilter(f.key)}
+                        className="flex items-center gap-1 rounded-full bg-mint/12 px-2 py-0.5 text-[10px] font-semibold text-mint-deep transition active:scale-95"
+                      >
+                        {f.label}
+                        <X className="h-2.5 w-2.5" />
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={resetPlazaFilters}
+                      className="text-[10px] font-semibold text-ink-soft underline-offset-2 hover:underline"
+                    >
+                      清除筛选
+                    </button>
+                  </div>
+                )}
+                {plaza.map((item, idx) => (
                   <div key={item.trip_id} className="stagger-item" style={{ animationDelay: `${Math.min(idx, 8) * 40}ms` }}>
                     <PlazaCard item={item} onOpen={() => props.onOpenTrip(item.poi_id, item.trip_id)} />
                   </div>
                 ))}
-                {plazaFiltered.length === 0 && (plazaCity !== null || plazaDays !== null) && (
-                  <p className="py-8 text-center text-xs text-ink-soft">暂无符合条件的约伴，换个筛选试试</p>
+                {plaza.length === 0 && plazaActiveFilters.length > 0 && (
+                  <EmptyState
+                    icon="🔍"
+                    title="没有符合条件的约伴"
+                    desc="放宽城市、出发时段或预算条件再试试"
+                    actionText="清除筛选"
+                    onAction={resetPlazaFilters}
+                  />
                 )}
               </>
             )}
@@ -477,6 +490,54 @@ export function TripsPanel(props: {
           </div>
         </PullToRefresh>
       )}
+      <FilterSheet
+        open={plazaFilterOpen}
+        onClose={() => setPlazaFilterOpen(false)}
+        title="筛选约伴"
+        groups={[
+          { key: 'city', title: '城市', options: plazaCities.map((c) => ({ value: c, label: c })) },
+          {
+            key: 'within',
+            title: '出发时段',
+            options: [
+              { value: '7', label: '7 天内' },
+              { value: '30', label: '30 天内' },
+            ],
+          },
+          {
+            key: 'budgetMax',
+            title: '预算上限',
+            options: [
+              { value: '300', label: '≤ ¥300' },
+              { value: '600', label: '≤ ¥600' },
+              { value: '1000', label: '≤ ¥1000' },
+            ],
+          },
+          {
+            key: 'minSeats',
+            title: '剩余名额',
+            options: [
+              { value: '1', label: '≥ 1 席' },
+              { value: '2', label: '≥ 2 席' },
+              { value: '3', label: '≥ 3 席' },
+            ],
+          },
+        ]}
+        value={{
+          city: plazaFilters.city,
+          within: plazaFilters.within ? String(plazaFilters.within) : null,
+          budgetMax: plazaFilters.budgetMax != null ? String(plazaFilters.budgetMax) : null,
+          minSeats: plazaFilters.minSeats != null ? String(plazaFilters.minSeats) : null,
+        }}
+        onApply={(next) =>
+          setPlazaFilters({
+            city: next.city || null,
+            within: (next.within ? Number(next.within) : null) as 7 | 30 | null,
+            budgetMax: next.budgetMax ? Number(next.budgetMax) : null,
+            minSeats: next.minSeats ? Number(next.minSeats) : null,
+          })
+        }
+      />
       <TripMemorySheet trip={memoryTrip} onClose={() => setMemoryTrip(null)} />
     </div>
   );
