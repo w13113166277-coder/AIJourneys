@@ -1,41 +1,36 @@
-# AI旅行 · 数据库备份与本地部署导入说明
+# AI旅行 · 数据库备份说明
 
-## 备份文件
+> ⚠️ **备份文件不入库。** 数据库全量备份包含 `app_settings` 表中的运行时密钥（飞猪 / 百炼 / 高德 / 支付宝 / 短信 / 实名等）与用户数据，**禁止提交到 Git 仓库**。`backups/*.sql` 已在 `.gitignore` 中忽略。
 
-- `aitravel_backup_20261113.sql`：开发库全量备份（public schema，20 张业务表 DDL + 数据），由 pg_dump 17.12 导出（`--no-owner --no-privileges --clean --if-exists`），可重复导入。
-- 数据内容：10 用户（含演示账号与 6 个测试账号）/ 63 游玩点 / 6 旅行 / 8 攻略 / 25 群聊消息 / 参与者·点赞·评论·通知·AA 账单等互动数据，行数已与库中逐表核对一致。
-
-## 导入步骤
+## 生成备份
 
 ```bash
-# 1. 准备 PostgreSQL 15+ 实例（本地安装或 Docker）
-docker run -d --name pg -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:17
+# Docker 部署（容器名 aitravel-db）
+docker exec aitravel-db pg_dump -U aitravel -d aitravel --no-owner --no-privileges --clean --if-exists \
+  > "backups/aitravel_backup_$(date +%F).sql"
 
-# 2. 创建数据库（可选，也可直接用默认 postgres 库）
-psql "postgresql://postgres:postgres@localhost:5432/postgres" -c "CREATE DATABASE aitravel"
-
-# 3. 导入备份（clean 模式会先 DROP 同名表再重建，可重复执行）
-psql "postgresql://postgres:postgres@localhost:5432/aitravel" -f backups/aitravel_backup_20261113.sql
+# 或直连（使用你自己的连接串，不要把凭据写进仓库）
+pg_dump "$DATABASE_URL" --no-owner --no-privileges --clean --if-exists \
+  -f "backups/aitravel_backup_$(date +%F).sql"
 ```
 
-导入后所有表结构（含主键/外键/索引/唯一约束/默认值/序列）与数据即就绪。
+## 导入 / 恢复
 
-## 应用侧环境变量
+```bash
+# 全新环境：先建库、应用建表脚本，再导入备份（clean 模式会先 DROP 同名表再重建，可重复执行）
+psql "$DATABASE_URL" -f database/init.sql
+psql "$DATABASE_URL" -f "backups/<备份文件>.sql"
+```
 
-项目后端通过 Supabase JS 客户端（service-role）访问数据库，本地运行需配置：
+导入后表结构与数据即就绪；若表结构有变化，以 `database/init.sql` 与 `database/migrations/` 为准。
 
-| 变量 | 说明 |
-|---|---|
-| `COZE_SUPABASE_URL` | Supabase 项目 URL（本地可用 `supabase start` 起的本地实例，或自建 PostgREST 兼容端点） |
-| `COZE_SUPABASE_ANON_KEY` | anon key |
-| `COZE_SUPABASE_SERVICE_ROLE_KEY` | service-role key（后端使用，绕过 RLS） |
+## 安全提示
 
-其余可选环境变量：`AMAP_*`（高德地图 Key，也可在管理后台 settings 页配置，已随 app_settings 表备份）、`FLYAI_API_KEY`（飞猪推荐源，已在 app_settings 表备份）、`SESSION_SECRET`、`ADMIN_USERNAME`/`ADMIN_PASSWORD`（默认 admin/123456）。
+- 备份文件请存放在本机或受控的对象存储中，不要随代码提交、不要发到公开群 / 仓库；
+- 从备份恢复后，建议立即在管理后台「系统配置」轮换密钥，并为公开部署替换 `docker-compose.yml` 中的本地数据库凭据、关闭模拟登录、修改后台默认密码；
+- 数据库连接、环境变量与运维步骤详见 [`Docs/本地部署与运维.md`](../Docs/本地部署与运维.md)。
 
-> 注：备份中 `app_settings` 表已含高德 Key、飞猪 `flyai_api_key`、支付宝/短信配置等运行时设置，导入后管理后台「系统设置」页直接可见，无需重新配置。
+## 测试账号与演示入口
 
-## 测试账号（密码均 `Test1234`）
-
-traveler_chen / hiker_wang / photo_liu / foodie_zhao / backpack_sun / citywalk_zhou
-
-演示入口：登录页「一键体验（演示模式）」。
+- 测试账号（密码均 `Test1234`）：`traveler_chen` / `hiker_wang` / `photo_liu` / `foodie_zhao` / `backpack_sun` / `citywalk_zhou`（见 `database/seed.sql`）
+- 演示入口：登录页「⚡ 一键体验（演示模式）」，或 `POST /api/auth/demo-login` 幂等写入演示数据

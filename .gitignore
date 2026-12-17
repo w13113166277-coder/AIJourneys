@@ -181,3 +181,6 @@ public/*.apk
 
 # 技能自动生成的本地学习记录
 .learnings/
+
+# 数据库备份（含 app_settings 运行时密钥与用户数据，禁止入库）
+backups/*.sql
