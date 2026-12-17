@@ -30,9 +30,6 @@ function verifyPassword(password: string, stored: string): boolean {
   return storedBuf.length === derived.length && timingSafeEqual(storedBuf, derived);
 }
 
-/** 开发测试默认密码（仅在未初始化时写入；生产可由 ADMIN_PASSWORD 覆盖） */
-const DEFAULT_ADMIN_PASSWORD = "123456";
-
 /**
  * 管理后台是否处于开发登录模式（与用户端共用 SIMULATE_LOGIN 开关）
  * SIMULATE_LOGIN 未显式设置时，非生产环境默认开启
@@ -44,16 +41,42 @@ export function adminDevLoginEnabled(): boolean {
   return process.env.COZE_PROJECT_ENV !== "PROD";
 }
 
+/**
+ * 初始化/校正管理员账号（不再使用弱默认口令）：
+ * - 已有的库内哈希若等于历史弱口令 "123456"：有 ADMIN_PASSWORD 则改为该密码哈希，无则轮换为随机密码并打印日志；
+ * - 已有正常哈希但 ADMIN_PASSWORD 环境变量与之不一致：以环境变量为准同步落库（环境变量是托管来源）；
+ * - 无哈希：用 ADMIN_PASSWORD，未设置则生成一次性随机密码写入哈希并只在服务端启动日志打印一次。
+ */
 async function ensureInitialized(): Promise<void> {
   const existing = await getSetting("admin_password_hash");
-  if (!existing) {
-    await setSetting(
-      "admin_password_hash",
-      hashPassword(DEFAULT_ADMIN_PASSWORD),
-      `管理后台登录密码（scrypt 哈希），默认密码 ${DEFAULT_ADMIN_PASSWORD}，请尽快修改`,
+  const envPassword = process.env.ADMIN_PASSWORD;
+  const envUsername = process.env.ADMIN_USERNAME;
+  const isLegacyWeak = !!existing && verifyPassword("123456", existing);
+
+  if (existing && !isLegacyWeak) {
+    if (envPassword && !verifyPassword(envPassword, existing)) {
+      await setSetting("admin_password_hash", hashPassword(envPassword), "管理后台登录密码（scrypt 哈希）");
+      clearSettingsCache();
+    }
+    if (envUsername && (await getSetting("admin_username")) !== envUsername) {
+      await setSetting("admin_username", envUsername, "管理后台登录账号");
+      clearSettingsCache();
+    }
+    return;
+  }
+
+  const initialPassword = envPassword || randomBytes(18).toString("base64url");
+  await setSetting(
+    "admin_password_hash",
+    hashPassword(initialPassword),
+    "管理后台登录密码（scrypt 哈希）",
+  );
+  await setSetting("admin_username", envUsername || defaultUsername(), "管理后台登录账号");
+  clearSettingsCache();
+  if (!envPassword) {
+    console.warn(
+      `[admin-auth] 原弱默认口令已失效，已生成新的管理后台初始密码（账号 ${envUsername || defaultUsername()}）：${initialPassword}，请登录后台立即修改，或通过 ADMIN_PASSWORD 环境变量指定`,
     );
-    await setSetting("admin_username", defaultUsername(), "管理后台登录账号");
-    clearSettingsCache();
   }
 }
 
@@ -75,7 +98,7 @@ export async function loginAdmin(
   const expectedUsername = process.env.ADMIN_USERNAME || dbUsername || defaultUsername();
   const envHash = process.env.ADMIN_PASSWORD ? hashPassword(process.env.ADMIN_PASSWORD) : null;
   const expectedHash =
-    username === expectedUsername ? (envHash ?? dbPasswordHash ?? hashPassword(DEFAULT_ADMIN_PASSWORD)) : null;
+    username === expectedUsername ? (envHash ?? dbPasswordHash ?? null) : null;
 
   if (username !== expectedUsername || !expectedHash || !verifyPassword(password, expectedHash)) {
     return false;

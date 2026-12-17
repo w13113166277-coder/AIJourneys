@@ -11,7 +11,7 @@
 
 - 🌐 **在线体验**：<https://aijourneys.nat100.top>（移动端优先，桌面端居中手机画布）
 - 📱 **Android App**：<https://aijourneys.nat100.top/aitravel.apk>（约 8.9 MB，需卸载旧版本后安装）
-- 🛠 **管理后台**：<https://aijourneys.nat100.top/admin>（开发模式支持一键免密登录）
+- 🛠 **管理后台**：<https://aijourneys.nat100.top/admin>（凭管理员账号密码登录；公网环境已关闭一键免密登录）
 - 📖 **参赛 issue 正文**： [`Docs/参赛issue正文.md`](./Docs/参赛issue正文.md) ｜ 参赛说明： [`Docs/飞猪AI旅行创新大赛参赛说明.md`](./Docs/飞猪AI旅行创新大赛参赛说明.md)
 
 ## 旅行场景与目标用户
@@ -156,13 +156,15 @@ Docs/                    # 全部产品与工程文档 + screenshots/
 
 ```bash
 git clone https://github.com/w13113166277-coder/AIJourneys.git ai-travel && cd ai-travel
-cp .env.example .env            # 填好 COZE_SUPABASE_ANON_KEY / COZE_SUPABASE_SERVICE_ROLE_KEY（本地 PostgREST 的 anon / service_role JWT，签发方法见 Docs/本地部署与运维.md）
-docker compose up -d db         # 1. 起数据库（postgres:16，绑定 127.0.0.1:5432）
-docker exec -i aitravel-db psql -U aitravel -d aitravel < database/init.sql   # 2. 建表（幂等）
-docker compose build web && docker compose up -d   # 3. 构建并启动全部 4 个容器
+# 1. 生成本地密钥（DB 密码 / PostgREST JWT / Supabase 兼容 anon+service_role JWT / 后台密码）到已 gitignore 的 deploy/local/secrets.env
+node scripts/gen-local-secrets.mjs
+cp .env.example .env            # 其余非密钥项（填 COZE_SUPABASE_URL 等即可；同名密钥以 secrets.env 为准）
+docker compose up -d db         # 2. 起数据库（postgres:16，绑定 127.0.0.1:5432）
+docker exec -i aitravel-db psql -U aitravel -d aitravel < database/init.sql   # 3. 建表（幂等）
+docker compose build web && docker compose up -d   # 4. 构建并启动全部 4 个容器
 ```
 
-打开 <http://127.0.0.1:8080>；管理后台 <http://127.0.0.1:8080/admin>。首次登录后台后请立即修改默认密码。
+打开 <http://127.0.0.1:8080>；管理后台 <http://127.0.0.1:8080/admin>（账号与初始密码在 `deploy/local/secrets.env` 的 `ADMIN_USERNAME` / `ADMIN_PASSWORD`，请勿提交该文件；登录后立即改密）。
 
 > 数据库三件套、systemd 自启、PostgREST 自签 JWT、备份恢复与排障详见 [`Docs/本地部署与运维.md`](./Docs/本地部署与运维.md)。
 
@@ -227,7 +229,7 @@ pnpm run build && pnpm run start
 - 服务端密钥（数据库 service-role、飞猪 Key、百炼 Key、支付宝私钥、短信 / 实名 AccessKey）只允许保存在服务端环境变量或数据库 `app_settings` 中；**不随仓库提交，不下发浏览器**
 - 用户协议与免责声明需注册 / 登录时勾选同意并记录版本；发起 / 参加旅行前弹出安全提醒确认（防诈骗 / 人身财产安全 / 免责声明）
 - 演示数据与演示账号均为虚构；数据库备份（`backups/*.sql`）仅本地生成，已加入 `.gitignore`
-- 若需将本站部署到公网，请替换 `docker-compose.yml` 中的本地数据库凭据、关闭模拟登录、修改后台默认密码，并按 [`Docs/本地部署与运维.md`](./Docs/本地部署与运维.md) 加固
+- 部署凭据（DB 密码 / PostgREST JWT / 后台密码）由 `node scripts/gen-local-secrets.mjs` 生成到 `deploy/local/secrets.env`（已 gitignore，不入库）；容器部署已在 `docker-compose.yml` 强制关闭模拟登录 / 后台免密登录；公网部署请按 [`Docs/本地部署与运维.md`](./Docs/本地部署与运维.md) 加固
 
 ## 参赛信息
 

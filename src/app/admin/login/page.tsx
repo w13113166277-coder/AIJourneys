@@ -136,9 +136,9 @@ function LoginForm(): React.ReactElement {
           </button>
 
           <p className="mt-4 text-center text-xs leading-relaxed text-slate-400">
-            初始账号 admin / 默认密码 123456（开发模式）
+            管理员账号与初始密码由部署环境 ADMIN_USERNAME / ADMIN_PASSWORD 配置
             <br />
-            正式环境请用 ADMIN_USERNAME / ADMIN_PASSWORD 配置并及时改密
+            未配置 ADMIN_PASSWORD 时，首次启动会生成随机密码并仅在服务端日志打印一次
           </p>
         </form>
 

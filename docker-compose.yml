@@ -13,7 +13,9 @@ services:
     environment:
       POSTGRES_DB: aitravel
       POSTGRES_USER: aitravel
-      POSTGRES_PASSWORD: "<POSTGRES_PASSWORD>"
+    # 本地部署密钥统一放 deploy/local/secrets.env（已 gitignore，由 scripts/gen-local-secrets.mjs 生成）
+    env_file:
+      - deploy/local/secrets.env
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
@@ -32,10 +34,10 @@ services:
     image: postgrest/postgrest
     restart: unless-stopped
     environment:
-      PGRST_DB_URI: postgres://aitravel:<POSTGRES_PASSWORD>@aitravel-db:5432/aitravel
       PGRST_DB_SCHEMAS: public
       PGRST_DB_ANON_ROLE: anon
-      PGRST_JWT_SECRET: <PGRST_JWT_SECRET>
+    env_file:
+      - deploy/local/secrets.env
     depends_on:
       db:
         condition: service_healthy
@@ -63,8 +65,11 @@ services:
       - "8080:8080"
     env_file:
       - .env
+      - deploy/local/secrets.env
     environment:
       COZE_SUPABASE_URL: http://aitravel-gateway:3000
+      # 容器部署一律关闭模拟登录 / 后台一键免密登录；本地开发请用 pnpm run dev 并自行设置 .env
+      SIMULATE_LOGIN: "false"
     depends_on:
       - gateway
     networks:

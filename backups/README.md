@@ -27,7 +27,7 @@ psql "$DATABASE_URL" -f "backups/<备份文件>.sql"
 ## 安全提示
 
 - 备份文件请存放在本机或受控的对象存储中，不要随代码提交、不要发到公开群 / 仓库；
-- 从备份恢复后，建议立即在管理后台「系统配置」轮换密钥，并为公开部署替换 `docker-compose.yml` 中的本地数据库凭据、关闭模拟登录、修改后台默认密码；
+- 从备份恢复后，建议立即在管理后台「系统配置」轮换密钥；本地部署凭据统一放 `deploy/local/secrets.env`（已 gitignore，由 `node scripts/gen-local-secrets.mjs` 生成），确保容器部署 `SIMULATE_LOGIN=false`、后台使用强密码；
 - 数据库连接、环境变量与运维步骤详见 [`Docs/本地部署与运维.md`](../Docs/本地部署与运维.md)。
 
 ## 测试账号与演示入口

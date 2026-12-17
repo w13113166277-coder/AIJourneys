@@ -184,3 +184,6 @@ public/*.apk
 
 # 数据库备份（含 app_settings 运行时密钥与用户数据，禁止入库）
 backups/*.sql
+
+# 本地部署密钥（DB 密码 / PostgREST JWT / 管理员密码，由 scripts/gen-local-secrets.mjs 生成，禁止入库）
+deploy/local/secrets.env

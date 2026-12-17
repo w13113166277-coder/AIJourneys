@@ -162,7 +162,7 @@ Next.js 16（App Router）+ React 19 + TypeScript + Tailwind CSS 4 + shadcn/ui�
 ## 7. 项目链接与复现方式
 
 - **预览地址**：https://aijourneys.nat100.top
-- **管理后台**：https://aijourneys.nat100.top/admin（开发模式支持一键免密登录）
+- **管理后台**：https://aijourneys.nat100.top/admin（凭管理员账号密码登录；公网环境已关闭一键免密登录）
 
 **本地复现**：
 1. `pnpm install`；按 `database/init.sql`（+`seed.sql` 示例数据）初始化 Supabase/PostgreSQL，`.env` 配置数据库连接（见 `.env.example`）

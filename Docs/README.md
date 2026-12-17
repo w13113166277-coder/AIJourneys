@@ -132,6 +132,6 @@ coze-coding-ai db upgrade   # 推送 drizzle schema 到 Supabase
 | `FLYAI_API_KEY` / `FLYAI_SIGN_SECRET` | 推荐源 Key 与签名密钥（app_settings 优先，env 兜底） |
 | `ALIPAY_MOCK` | 强制支付宝走 mock 路径（`true`/`false` 显式指定；默认非生产未配置自动 mock） |
 | `SMS_MOCK` | 强制短信走模拟验证码路径（`true`） |
-| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | 管理员账号（默认 admin/123456） |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | 管理员账号；初始密码由 `ADMIN_PASSWORD` 指定，未设置时首次启动随机生成并仅打印在服务端日志（无默认弱口令） |
 
 > 所有密钥均只存服务端（app_settings 或环境变量），接口只回脱敏预览，严禁下发浏览器。

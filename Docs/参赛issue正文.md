@@ -208,7 +208,7 @@
 **在线 Demo**
 - 网站（移动端优先，桌面端居中手机画布）：**https://aijourneys.nat100.top**
 - Android App 下载：**https://aijourneys.nat100.top/aitravel.apk**（约 8.9 MB，需卸载旧版本后安装）
-- 管理后台：**https://aijourneys.nat100.top/admin**（开发模式支持一键免密登录）
+- 管理后台：**https://aijourneys.nat100.top/admin**（凭管理员账号密码登录；公网环境已关闭一键免密登录）
 
 **体验建议（无需注册）**
 1. 打开网站 → 弹窗点「⚡ 一键体验」直接进入**演示账号**（自带示例数据）
