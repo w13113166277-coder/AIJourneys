@@ -4,7 +4,7 @@
 
 完整业务文档见 [`Docs/`](./Docs)：功能说明 / 数据库设计 / API 文档 / 管理后台使用说明 / 测试报告 / Capacitor 打包指南 / 本地部署与运维。
 
-这是一个基于 [Next.js 16](https://nextjs.org) + [shadcn/ui](https://ui.shadcn.com) 的全栈应用项目，由扣子编程 CLI 创建。
+这是一个基于 [Next.js 16](https://nextjs.org) + [shadcn/ui](https://ui.shadcn.com) 的全栈应用项目。
 
 ## 快速开始
 
